@@ -1,0 +1,76 @@
+# chore-nag
+
+A Home Assistant integration that nags housemates about chores when they're home and idle. It also turns chores into a friendly, glory-only competition.
+
+- **Nags at irregular intervals**, only when someone is home and available. Each nag goes to a random housemate who is home, so ignoring it won't make the chore go away.
+- **Two monthly titles:**
+  - **Hardest Worker** goes to whoever earns the most points for completed chores.
+  - **Most Independent** goes to whoever has the highest *initiative*. Initiative goes up when you do a chore you weren't nagged about, and down when you skip a nag.
+- **Honor system with optional photo proof.** A photo earns +20% points.
+- **Chores can depend on each other.** For example, *Hang clothes* becomes due 2h after *Load washing machine*. Any HA automation can also make a chore due, for example when a washing-machine plug's power drops to zero.
+- **Mark a chore "impossible"** (for example, no clean sheets) and choose when it comes back: 1 day, 3 days, 1 week, or after the next parent chore. Marking a chore impossible earns no points and costs no initiative.
+- **Runs entirely inside Home Assistant.** chore-nag has no cloud service of its own. Notifications go through the HA Companion app.
+
+chore-nag is meant for households where **everyone agrees there's a problem** and wants to use it. It doesn't try to force anyone.
+
+## Requirements
+
+- Home Assistant 2026.10 or newer.
+- Every housemate needs:
+  - an HA **user**,
+  - linked to an HA **person**,
+  - with the **Companion app** installed.
+- Working presence detection for each person, so their `person.*` entity reports `home`. Any method HA supports works: BLE (ESPresense, Bermuda), GPS zones, Wi-Fi, and so on.
+
+## Install (HACS custom repository)
+
+1. In HACS, open the menu and choose **Custom repositories**.
+2. Add `https://github.com/iannisimo/chore-nag` with type **Integration**.
+3. Install **chore-nag** and restart Home Assistant.
+4. Go to **Settings → Devices & services → Add integration** and choose **chore-nag**.
+5. Open the integration's **Configure** menu and choose **Add participant** once for each housemate. Pick their person, their `notify.mobile_app_*` service, and optional quiet hours.
+
+A **Chores** entry appears in the sidebar. To add the dashboard card, add a card of type `custom:chore-nag-card`.
+
+## Availability
+
+Each participant gets a `select.<person>_chore_availability` entity with the options `available`, `busy`, `wfh`, `sleeping` and `guests` (you can change the list in the options). chore-nag only nags people who are home **and** `available`. Set the value with ordinary automations, for example from your phone's Focus or Do Not Disturb sensor:
+
+```yaml
+automation:
+  - alias: "chore-nag: busy while Focus is on"
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.ann_phone_focus
+    actions:
+      - action: select.select_option
+        target:
+          entity_id: select.ann_chore_availability
+        data:
+          option: "{{ 'busy' if trigger.to_state.state == 'on' else 'available' }}"
+```
+
+## Entities, services, events
+
+- **Sensors** for each person:
+  - `sensor.<person>_chore_points`
+  - `sensor.<person>_chore_initiative`
+- **House sensors:**
+  - `sensor.chore_nag_hardest_worker`
+  - `sensor.chore_nag_most_independent`
+- **To-do list:** `todo.chore_nag` lists the chores that are currently due.
+- **Services:** `chore_nag.create_chore`, `update_chore`, `delete_chore`, `complete`, `mark_impossible`, `snooze`, `make_due`.
+- **Events:** `chore_nag_chore_due`, `chore_nag_nag_sent`, `chore_nag_chore_completed`, `chore_nag_title_awarded`.
+
+## Development
+
+The design is in [`docs/specs/`](docs/specs/) and the implementation plans are in [`docs/plans/`](docs/plans/).
+
+```sh
+# Python (core + integration); the HA test package needs Python 3.14
+uv venv --python 3.14 && uv pip install -r requirements_test.txt
+.venv/bin/pytest tests
+
+# Frontend (panel + card); the build writes to custom_components/chore_nag/frontend/dist/
+cd frontend && npm ci && npx vitest run && npm run build
+```

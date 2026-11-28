@@ -1,12 +1,24 @@
 {
   "domain": "chore_nag",
   "name": "chore-nag",
-  "after_dependencies": ["media_source"],
-  "codeowners": [],
+  "after_dependencies": [
+    "media_source"
+  ],
+  "codeowners": [
+    "@iannisimo"
+  ],
   "config_flow": true,
-  "dependencies": ["http", "person", "mobile_app", "frontend", "panel_custom"],
+  "dependencies": [
+    "http",
+    "person",
+    "mobile_app",
+    "frontend",
+    "panel_custom"
+  ],
+  "documentation": "https://github.com/iannisimo/chore-nag",
   "integration_type": "service",
   "iot_class": "calculated",
+  "issue_tracker": "https://github.com/iannisimo/chore-nag/issues",
   "requirements": [],
   "single_config_entry": true,
   "version": "0.1.0"
