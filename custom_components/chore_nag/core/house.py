@@ -10,6 +10,8 @@ from uuid import uuid4
 
 from .models import (
     EVENT_CHORE_COMPLETED,
+    EVENT_CHORE_DUE,
+    EVENT_NAG_SENT,
     Chore,
     Effects,
     FeedEntry,
@@ -26,11 +28,20 @@ from .models import (
     ReturnAfter,
     Schedule,
     Settings,
+    SkipEntry,
     Triggered,
     UnknownChore,
     UnknownParticipant,
 )
-from .schedule import early_fraction
+from .schedule import (
+    early_fraction,
+    in_quiet_hours,
+    nag_delay,
+    next_month_start,
+    next_window_start,
+    quiet_hours_end,
+    window_allows,
+)
 from .serialize import schedule_to_dict, window_to_dict
 
 
@@ -340,4 +351,133 @@ class House:
         chore.impossible = None
         chore.status = "not_due"
         chore.due_at = now
+        return Effects()
+
+    # --- tick -------------------------------------------------------------------
+
+    def _schedule_nag(self, chore: Chore, now: datetime) -> None:
+        if window_allows(chore.nag_window, now, self.tz):
+            overdue = now - chore.due_at if chore.due_at is not None else timedelta(0)
+            chore.nag.next_nag_at = now + nag_delay(overdue, self.settings, self.rng)
+        else:
+            chore.nag.next_nag_at = next_window_start(chore.nag_window, now, self.tz)
+
+    def _eligible(self, now: datetime, present: set[str]) -> set[str]:
+        out: set[str] = set()
+        for pid in present:
+            p = self.state.participants.get(pid)
+            if p is None:
+                continue
+            if in_quiet_hours(p, now, self.tz):
+                continue
+            if p.snoozed_until is not None and p.snoozed_until > now:
+                continue
+            out.add(pid)
+        return out
+
+    def tick(self, now: datetime, present: set[str]) -> Effects:
+        """Advance time: due transitions, nag dispatch, skip detection.
+
+        `present` = participant ids that are home AND availability == "available".
+        """
+        effects = self.rollover_if_needed(now)
+        s = self.settings
+        participants = self.state.participants
+
+        # 1. Become due.
+        for chore in self.state.chores.values():
+            becomes_due = (
+                chore.status == "not_due" and chore.due_at is not None and chore.due_at <= now
+            ) or (
+                chore.status == "impossible"
+                and chore.impossible is not None
+                and chore.impossible.resume_at is not None
+                and chore.impossible.resume_at <= now
+            )
+            if not becomes_due:
+                continue
+            chore.status = "due"
+            chore.impossible = None
+            chore.nag = NagState()
+            self._schedule_nag(chore, now)
+            effects.events.append((EVENT_CHORE_DUE, {"chore_id": chore.id, "name": chore.name}))
+
+        # 2. Eligible participants.
+        eligible = self._eligible(now, present)
+
+        # 3. Send nags that are due, oldest first; at most one per chore.
+        ready = sorted(
+            (
+                c
+                for c in self.state.chores.values()
+                if c.status == "due" and c.nag.next_nag_at is not None and c.nag.next_nag_at <= now
+            ),
+            key=lambda c: (c.nag.next_nag_at, c.id),
+        )
+        for chore in ready:
+            nag = chore.nag
+            if not window_allows(chore.nag_window, now, self.tz):
+                nag.next_nag_at = next_window_start(chore.nag_window, now, self.tz)
+                continue
+            if not eligible:
+                nag.next_nag_at = None
+                continue
+            gap_start = now - s.min_gap
+            candidates = {
+                pid
+                for pid in eligible
+                if participants[pid].last_nagged_at is None or participants[pid].last_nagged_at <= gap_start
+            }
+            if not candidates:
+                nag.next_nag_at = min(participants[pid].last_nagged_at for pid in eligible) + s.min_gap
+                continue
+
+            recipient = self.rng.choice(sorted(candidates))
+            last = nag.last_recipient
+            if last is not None and last in participants and not nag.last_acted:
+                ini = self.state.scores.initiative
+                ini[last] = round(ini.get(last, 0) - s.skip_penalty, 2)
+                self.state.skips.append(SkipEntry(at=now, participant=last, chore_id=chore.id, chore_name=chore.name))
+                if last != recipient:
+                    effects.clear.append(Nag(chore.id, last))
+
+            nag.last_recipient = recipient
+            nag.last_sent_at = now
+            nag.last_acted = False
+            nag.nagged_since_due.add(recipient)
+            participants[recipient].last_nagged_at = now
+            effects.notify.append(Nag(chore.id, recipient))
+            effects.events.append((EVENT_NAG_SENT, {"chore_id": chore.id, "participant": recipient}))
+            overdue = now - chore.due_at if chore.due_at is not None else timedelta(0)
+            nag.next_nag_at = now + nag_delay(overdue, s, self.rng)
+
+        # 4. Schedule due chores that were waiting for someone eligible.
+        if eligible:
+            for chore in self.state.chores.values():
+                if chore.status == "due" and chore.nag.next_nag_at is None:
+                    self._schedule_nag(chore, now)
+
+        return effects
+
+    def next_wakeup(self, now: datetime) -> datetime:
+        """Earliest moment at which tick may have something to do."""
+        times: list[datetime] = [next_month_start(now, self.tz)]
+        for c in self.state.chores.values():
+            if c.status == "not_due" and c.due_at is not None:
+                times.append(c.due_at)
+            elif c.status == "due" and c.nag.next_nag_at is not None:
+                times.append(c.nag.next_nag_at)
+            elif c.status == "impossible" and c.impossible is not None and c.impossible.resume_at is not None:
+                times.append(c.impossible.resume_at)
+        for p in self.state.participants.values():
+            if p.snoozed_until is not None and p.snoozed_until > now:
+                times.append(p.snoozed_until)
+            end = quiet_hours_end(p, now, self.tz)
+            if end is not None:
+                times.append(end)
+        return min(times)
+
+    # --- monthly rollover -------------------------------------------------------
+
+    def rollover_if_needed(self, now: datetime) -> Effects:
         return Effects()
