@@ -1,0 +1,193 @@
+"""State models for the chore-nag core engine. No Home Assistant imports."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import datetime, time, timedelta
+from enum import StrEnum
+from typing import Literal
+
+ChoreStatus = Literal["not_due", "due", "impossible"]
+
+EVENT_CHORE_DUE = "chore_nag_chore_due"
+EVENT_NAG_SENT = "chore_nag_nag_sent"
+EVENT_CHORE_COMPLETED = "chore_nag_chore_completed"
+EVENT_TITLE_AWARDED = "chore_nag_title_awarded"
+
+
+@dataclass
+class Recurring:
+    interval: timedelta
+
+
+@dataclass
+class Triggered:
+    delay: timedelta
+    parent_id: str | None = None
+
+
+Schedule = Recurring | Triggered
+
+
+@dataclass(frozen=True)
+class NagWindow:
+    """Allowed nag times. weekdays: 0=Mon, weekday of the window's start; end<start wraps midnight."""
+
+    weekdays: frozenset[int]
+    start: time
+    end: time
+
+
+@dataclass
+class Impossible:
+    by: str
+    at: datetime
+    reason: str | None
+    resume_at: datetime | None
+    after_parent: bool
+
+
+@dataclass
+class NagState:
+    next_nag_at: datetime | None = None
+    last_recipient: str | None = None
+    last_sent_at: datetime | None = None
+    last_acted: bool = True
+    nagged_since_due: set[str] = field(default_factory=set)
+
+
+@dataclass
+class Chore:
+    id: str
+    name: str
+    points: int
+    schedule: Schedule
+    created_at: datetime
+    area: str | None = None
+    nag_window: NagWindow | None = None
+    status: ChoreStatus = "not_due"
+    due_at: datetime | None = None
+    last_completed_at: datetime | None = None
+    impossible: Impossible | None = None
+    nag: NagState = field(default_factory=NagState)
+
+
+@dataclass
+class Participant:
+    id: str
+    name: str
+    user_id: str | None
+    notify_service: str
+    quiet_hours: tuple[time, time] | None = None
+    snoozed_until: datetime | None = None
+    last_nagged_at: datetime | None = None
+
+
+@dataclass
+class FeedEntry:
+    at: datetime
+    kind: str
+    actor: str | None
+    chore_id: str | None
+    chore_name: str | None
+    data: dict
+
+
+@dataclass
+class SkipEntry:
+    at: datetime
+    participant: str
+    chore_id: str
+    chore_name: str
+
+
+@dataclass
+class HallOfFameEntry:
+    month: str
+    title: Literal["hardest_worker", "most_independent"]
+    winners: list[str]
+    score: float
+
+
+@dataclass
+class Scores:
+    month: str
+    points: dict[str, float]
+    initiative: dict[str, float]
+
+
+@dataclass
+class HouseState:
+    chores: dict[str, Chore]
+    participants: dict[str, Participant]
+    scores: Scores
+    feed: list[FeedEntry]
+    skips: list[SkipEntry]
+    hall_of_fame: list[HallOfFameEntry]
+
+
+@dataclass(frozen=True)
+class Settings:
+    nag_min: timedelta = timedelta(minutes=20)
+    nag_max: timedelta = timedelta(minutes=60)
+    nag_floor_factor: float = 0.25
+    min_gap: timedelta = timedelta(minutes=5)
+    photo_bonus: float = 0.2
+    initiative_reward: float = 1.0
+    skip_penalty: float = 1.0
+    snooze_penalty: float = 0.5
+    snooze_duration: timedelta = timedelta(minutes=30)
+    retention: timedelta = timedelta(days=365)
+
+
+class ReturnAfter(StrEnum):
+    DAY_1 = "1d"
+    DAYS_3 = "3d"
+    WEEK_1 = "1w"
+    AFTER_PARENT = "after_parent"
+
+
+@dataclass(frozen=True)
+class Nag:
+    chore_id: str
+    participant_id: str
+
+
+@dataclass
+class Effects:
+    notify: list[Nag] = field(default_factory=list)
+    clear: list[Nag] = field(default_factory=list)
+    announce: list[str] = field(default_factory=list)
+    events: list[tuple[str, dict]] = field(default_factory=list)
+
+    def merge(self, other: Effects) -> Effects:
+        """Extend self in place with other's effects; returns self."""
+        self.notify.extend(other.notify)
+        self.clear.extend(other.clear)
+        self.announce.extend(other.announce)
+        self.events.extend(other.events)
+        return self
+
+
+class ChoreNagError(Exception):
+    """Base error for chore-nag rule violations."""
+
+
+class UnknownChore(ChoreNagError):
+    pass
+
+
+class UnknownParticipant(ChoreNagError):
+    pass
+
+
+class NotDue(ChoreNagError):
+    pass
+
+
+class InvalidReturn(ChoreNagError):
+    pass
+
+
+class InvalidChore(ChoreNagError):
+    pass
