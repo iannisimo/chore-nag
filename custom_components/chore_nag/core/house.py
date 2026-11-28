@@ -9,12 +9,14 @@ from typing import Any
 from uuid import uuid4
 
 from .models import (
+    EVENT_CHORE_COMPLETED,
     Chore,
     Effects,
     FeedEntry,
     HouseState,
     InvalidChore,
     Nag,
+    NagState,
     NagWindow,
     Participant,
     Recurring,
@@ -24,6 +26,7 @@ from .models import (
     UnknownChore,
     UnknownParticipant,
 )
+from .schedule import early_fraction
 from .serialize import schedule_to_dict, window_to_dict
 
 
@@ -219,4 +222,56 @@ class House:
                     child.impossible.after_parent = False
                     child.impossible.resume_at = now + timedelta(days=1)
         self._log(now, "chore_deleted", actor, chore, {})
+        return effects
+
+    # --- completion -------------------------------------------------------------
+
+    def complete(self, actor: str, chore_id: str, now: datetime, photo_id: str | None = None) -> Effects:
+        self._require_participant(actor)
+        chore = self._chore(chore_id)
+        s = self.settings
+        effects = Effects()
+
+        fraction = early_fraction(chore, now)
+        bonus = (1 + s.photo_bonus) if photo_id else 1
+        points = round(chore.points * fraction * bonus, 2)
+        initiative = 0 if actor in chore.nag.nagged_since_due else round(s.initiative_reward * fraction, 2)
+        scores = self.state.scores
+        scores.points[actor] = round(scores.points.get(actor, 0) + points, 2)
+        scores.initiative[actor] = round(scores.initiative.get(actor, 0) + initiative, 2)
+
+        self._clear_pending(chore, effects)
+        chore.nag = NagState()
+        if isinstance(chore.schedule, Recurring):
+            chore.due_at = now + chore.schedule.interval
+        else:
+            chore.due_at = None
+        chore.status = "not_due"
+        chore.impossible = None
+        chore.last_completed_at = now
+
+        for child in self.state.chores.values():
+            if not (isinstance(child.schedule, Triggered) and child.schedule.parent_id == chore_id):
+                continue
+            if child.impossible is not None and child.impossible.after_parent:
+                child.impossible = None
+                child.status = "not_due"
+            if child.status != "due":
+                child.due_at = now + child.schedule.delay
+
+        self._log(
+            now, "chore_completed", actor, chore, {"points": points, "initiative": initiative, "photo_id": photo_id}
+        )
+        effects.events.append(
+            (
+                EVENT_CHORE_COMPLETED,
+                {
+                    "chore_id": chore.id,
+                    "participant": actor,
+                    "points": points,
+                    "initiative": initiative,
+                    "photo": photo_id is not None,
+                },
+            )
+        )
         return effects
