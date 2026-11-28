@@ -11,6 +11,7 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import CALLBACK_TYPE, Event, EventStateChangedData, HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_track_point_in_utc_time, async_track_state_change_event
 from homeassistant.helpers.storage import Store
@@ -35,7 +36,19 @@ from .const import (
     STORAGE_KEY,
     STORAGE_VERSION,
 )
-from .core import Effects, House, Participant, Settings, month_key, new_state, state_from_dict, state_to_dict
+from .core import (
+    Effects,
+    House,
+    Participant,
+    Settings,
+    UnknownChore,
+    UnknownParticipant,
+    month_key,
+    new_state,
+    state_from_dict,
+    state_to_dict,
+)
+from .notify_bridge import EVENT_NOTIFICATION_ACTION, announce_payload, clear_payload, nag_payload, parse_action
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -128,6 +141,7 @@ class ChoreNagCoordinator:
         self.house.set_participants(self._participants())
         if pids := self.participant_ids():
             self._unsubs.append(async_track_state_change_event(self.hass, pids, self._on_person_changed))
+        self._unsubs.append(self.hass.bus.async_listen(EVENT_NOTIFICATION_ACTION, self._on_notification_action))
         await self.async_run(noop)
 
     async def async_unload(self) -> None:
@@ -159,7 +173,51 @@ class ChoreNagCoordinator:
         return result
 
     async def _async_execute(self, effects: Effects) -> None:
-        """Execute effects (notifications are added in a later task)."""
+        """Send notifications, clears and announcements; fire bus events. Failures are logged."""
+        participants = self.house.state.participants
+        chores = self.house.state.chores
+        for nag in effects.clear:
+            if (p := participants.get(nag.participant_id)) is not None:
+                await self._async_notify(p.notify_service, clear_payload(nag.chore_id))
+        for nag in effects.notify:
+            p = participants.get(nag.participant_id)
+            chore = chores.get(nag.chore_id)
+            if p is not None and chore is not None:
+                await self._async_notify(p.notify_service, nag_payload(chore.id, chore.name, p.id))
+        for text in effects.announce:
+            for p in participants.values():
+                await self._async_notify(p.notify_service, announce_payload(text))
+        for event_type, data in effects.events:
+            self.hass.bus.async_fire(event_type, data)
+
+    async def _async_notify(self, service: str, payload: dict[str, Any]) -> None:
+        domain, _, name = service.partition(".")
+        if not name:
+            domain, name = "notify", service
+        try:
+            await self.hass.services.async_call(domain, name, payload, blocking=True)
+        except HomeAssistantError as err:
+            _LOGGER.warning("chore-nag could not call %s: %s", service, err)
+        except Exception:
+            _LOGGER.exception("chore-nag: unexpected error calling %s", service)
+
+    @callback
+    def _on_notification_action(self, event: Event) -> None:
+        parsed = parse_action(event.data.get("action", ""))
+        if parsed is None:
+            return
+        kind, chore_id, pid = parsed
+
+        def op(house: House, now: datetime) -> Effects | None:
+            try:
+                if kind == "done":
+                    return house.complete(pid, chore_id, now)
+                return house.snooze(pid, now)
+            except (UnknownChore, UnknownParticipant) as err:
+                _LOGGER.debug("Ignoring stale chore-nag action %s: %s", event.data.get("action"), err)
+                return None
+
+        self.entry.async_create_background_task(self.hass, self.async_run(op), "chore_nag_action")
 
     @callback
     def _reschedule(self, now: datetime) -> None:
