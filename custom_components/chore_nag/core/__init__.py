@@ -1,5 +1,6 @@
 """chore-nag core engine: pure Python, no Home Assistant imports."""
 
+from .house import ChoreSpec, House
 from .models import (
     EVENT_CHORE_COMPLETED,
     EVENT_CHORE_DUE,
@@ -49,11 +50,13 @@ __all__ = [
     "EVENT_NAG_SENT",
     "EVENT_TITLE_AWARDED",
     "Chore",
+    "ChoreSpec",
     "ChoreNagError",
     "ChoreStatus",
     "Effects",
     "FeedEntry",
     "HallOfFameEntry",
+    "House",
     "HouseState",
     "Impossible",
     "InvalidChore",

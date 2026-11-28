@@ -1,0 +1,222 @@
+"""The House aggregate: all chore-nag rules. Methods take `now`, mutate state, return Effects."""
+
+from __future__ import annotations
+
+import random
+from dataclasses import dataclass
+from datetime import datetime, timedelta, tzinfo
+from typing import Any
+from uuid import uuid4
+
+from .models import (
+    Chore,
+    Effects,
+    FeedEntry,
+    HouseState,
+    InvalidChore,
+    Nag,
+    NagWindow,
+    Participant,
+    Recurring,
+    Schedule,
+    Settings,
+    Triggered,
+    UnknownChore,
+    UnknownParticipant,
+)
+from .serialize import schedule_to_dict, window_to_dict
+
+
+@dataclass
+class ChoreSpec:
+    name: str
+    points: int
+    schedule: Schedule
+    area: str | None = None
+    nag_window: NagWindow | None = None
+
+
+_UPDATABLE = ("name", "points", "area", "schedule", "nag_window")
+
+
+class House:
+    def __init__(self, state: HouseState, settings: Settings, tz: tzinfo, rng: random.Random) -> None:
+        self.state = state
+        self.settings = settings
+        self.tz = tz
+        self.rng = rng
+
+    # --- lookups --------------------------------------------------------------
+
+    def _chore(self, chore_id: str) -> Chore:
+        try:
+            return self.state.chores[chore_id]
+        except KeyError:
+            raise UnknownChore(chore_id) from None
+
+    def _require_participant(self, pid: str) -> Participant:
+        try:
+            return self.state.participants[pid]
+        except KeyError:
+            raise UnknownParticipant(pid) from None
+
+    def _log(self, now: datetime, kind: str, actor: str | None, chore: Chore | None, data: dict) -> None:
+        self.state.feed.append(
+            FeedEntry(
+                at=now,
+                kind=kind,
+                actor=actor,
+                chore_id=chore.id if chore else None,
+                chore_name=chore.name if chore else None,
+                data=data,
+            )
+        )
+
+    @staticmethod
+    def _clear_pending(chore: Chore, effects: Effects) -> None:
+        if chore.nag.last_recipient is not None and not chore.nag.last_acted:
+            effects.clear.append(Nag(chore.id, chore.nag.last_recipient))
+
+    # --- participants -----------------------------------------------------------
+
+    def set_participants(self, participants: list[Participant]) -> None:
+        """Replace the participant set, keeping runtime fields of ids already present."""
+        old = self.state.participants
+        new: dict[str, Participant] = {}
+        for p in participants:
+            prev = old.get(p.id)
+            if prev is not None:
+                p.snoozed_until = prev.snoozed_until
+                p.last_nagged_at = prev.last_nagged_at
+            new[p.id] = p
+        self.state.participants = new
+
+    # --- validation -------------------------------------------------------------
+
+    def _validate_name(self, name: Any) -> str:
+        if not isinstance(name, str) or not name.strip():
+            raise InvalidChore("name must not be empty")
+        return name.strip()
+
+    @staticmethod
+    def _validate_points(points: Any) -> int:
+        if not isinstance(points, int) or isinstance(points, bool) or points < 1:
+            raise InvalidChore("points must be a positive integer")
+        return points
+
+    @staticmethod
+    def _validate_window(w: Any) -> NagWindow | None:
+        if w is None:
+            return None
+        if not isinstance(w, NagWindow):
+            raise InvalidChore("invalid nag window")
+        if not w.weekdays or any(d not in range(7) for d in w.weekdays):
+            raise InvalidChore("nag window needs weekdays in 0..6")
+        return w
+
+    def _validate_schedule(self, schedule: Any, chore_id: str | None) -> Schedule:
+        if isinstance(schedule, Recurring):
+            if schedule.interval <= timedelta(0):
+                raise InvalidChore("interval must be positive")
+            return schedule
+        if isinstance(schedule, Triggered):
+            if schedule.delay <= timedelta(0):
+                raise InvalidChore("delay must be positive")
+            pid = schedule.parent_id
+            if pid is not None:
+                if pid == chore_id:
+                    raise InvalidChore("a chore cannot be its own parent")
+                if pid not in self.state.chores:
+                    raise InvalidChore(f"unknown parent chore {pid}")
+                seen: set[str] = set()
+                cur: str | None = pid
+                while cur is not None and cur not in seen:
+                    if cur == chore_id:
+                        raise InvalidChore("parent chain would form a cycle")
+                    seen.add(cur)
+                    parent = self.state.chores.get(cur)
+                    cur = parent.schedule.parent_id if parent and isinstance(parent.schedule, Triggered) else None
+            return schedule
+        raise InvalidChore("invalid schedule")
+
+    # --- CRUD -------------------------------------------------------------------
+
+    def create_chore(self, actor: str, spec: ChoreSpec, now: datetime) -> Chore:
+        self._require_participant(actor)
+        name = self._validate_name(spec.name)
+        points = self._validate_points(spec.points)
+        schedule = self._validate_schedule(spec.schedule, None)
+        window = self._validate_window(spec.nag_window)
+        chore_id = uuid4().hex[:12]
+        while chore_id in self.state.chores:
+            chore_id = uuid4().hex[:12]
+        chore = Chore(
+            id=chore_id,
+            name=name,
+            points=points,
+            schedule=schedule,
+            created_at=now,
+            area=spec.area,
+            nag_window=window,
+            due_at=now if isinstance(schedule, Recurring) else None,
+        )
+        self.state.chores[chore_id] = chore
+        self._log(now, "chore_created", actor, chore, {"points": points})
+        return chore
+
+    def update_chore(self, actor: str, chore_id: str, changes: dict, now: datetime) -> Effects:
+        self._require_participant(actor)
+        chore = self._chore(chore_id)
+        unknown = set(changes) - set(_UPDATABLE)
+        if unknown:
+            raise InvalidChore(f"cannot change {', '.join(sorted(unknown))}")
+        # Validate everything before mutating anything.
+        new: dict[str, Any] = {}
+        if "name" in changes:
+            new["name"] = self._validate_name(changes["name"])
+        if "points" in changes:
+            new["points"] = self._validate_points(changes["points"])
+        if "area" in changes:
+            new["area"] = changes["area"]
+        if "schedule" in changes:
+            new["schedule"] = self._validate_schedule(changes["schedule"], chore_id)
+        if "nag_window" in changes:
+            new["nag_window"] = self._validate_window(changes["nag_window"])
+
+        diff: dict[str, list] = {}
+        for key, value in new.items():
+            old = getattr(chore, key)
+            if old == value:
+                continue
+            if key == "schedule":
+                diff[key] = [schedule_to_dict(old), schedule_to_dict(value)]
+            elif key == "nag_window":
+                diff[key] = [window_to_dict(old), window_to_dict(value)]
+            else:
+                diff[key] = [old, value]
+            setattr(chore, key, value)
+
+        if "schedule" in diff and chore.status == "not_due":
+            if isinstance(chore.schedule, Recurring):
+                chore.due_at = (chore.last_completed_at or chore.created_at) + chore.schedule.interval
+            else:
+                chore.due_at = None
+
+        if diff:
+            self._log(now, "chore_updated", actor, chore, {"changes": diff})
+        return Effects()
+
+    def delete_chore(self, actor: str, chore_id: str, now: datetime) -> Effects:
+        self._require_participant(actor)
+        chore = self._chore(chore_id)
+        effects = Effects()
+        self._clear_pending(chore, effects)
+        del self.state.chores[chore_id]
+        for child in self.state.chores.values():
+            if isinstance(child.schedule, Triggered) and child.schedule.parent_id == chore_id:
+                child.schedule.parent_id = None
+                if child.impossible is not None and child.impossible.after_parent:
+                    child.impossible.after_parent = False
+                    child.impossible.resume_at = now + timedelta(days=1)
+        self._log(now, "chore_deleted", actor, chore, {})
+        return effects
