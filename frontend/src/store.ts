@@ -18,7 +18,7 @@ export class ChoreNagStore extends EventTarget {
   feedHasMore = false;
   skipsHasMore = false;
 
-  private hass: HomeAssistant;
+  private _hass: HomeAssistant;
   private unsub: (() => void) | null = null;
   private connected = false;
   private inflight: Promise<void> | null = null;
@@ -29,12 +29,19 @@ export class ChoreNagStore extends EventTarget {
 
   constructor(hass: HomeAssistant) {
     super();
-    this.hass = hass;
+    this._hass = hass;
+  }
+
+  /** The latest hass object (use for API calls). */
+  get hass(): HomeAssistant {
+    return this._hass;
   }
 
   setHass(hass: HomeAssistant): void {
-    const connChanged = hass.connection !== this.hass.connection;
-    this.hass = hass;
+    const connChanged = hass.connection !== this._hass.connection;
+    if (connChanged) this._hass.connection.removeEventListener("ready", this.onReady);
+    this._hass = hass;
+    if (connChanged && this.connected) hass.connection.addEventListener("ready", this.onReady);
     if (connChanged && this.connected) {
       // Rare (HA swapped the connection object): move our listener and subscription over.
       void this.resubscribe();
@@ -44,13 +51,13 @@ export class ChoreNagStore extends EventTarget {
   async connect(): Promise<void> {
     if (this.connected) return;
     this.connected = true;
-    this.hass.connection.addEventListener("ready", this.onReady);
+    this._hass.connection.addEventListener("ready", this.onReady);
     await Promise.all([this.refresh(), this.doSubscribe()]);
   }
 
   disconnect(): void {
     this.connected = false;
-    this.hass.connection.removeEventListener("ready", this.onReady);
+    this._hass.connection.removeEventListener("ready", this.onReady);
     this.unsub?.();
     this.unsub = null;
   }
