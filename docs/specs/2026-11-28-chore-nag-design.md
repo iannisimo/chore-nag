@@ -117,6 +117,8 @@ Stored locally under the HA media folder (`/media/chore_nag/<YYYY-MM>/`), served
 - **Services**: `complete`, `mark_impossible`, `snooze`, `make_due`, plus chore CRUD.
 - **Events** fired on the HA bus for user automations: `chore_nag_chore_due`, `chore_nag_nag_sent`, `chore_nag_chore_completed`, `chore_nag_title_awarded`.
 - **UI**: a full-page **sidebar panel** (due chores, feed, leaderboard, chore editor, hall of fame) plus a compact **leaderboard/due-chores Lovelace card**. Owner's requirement: the UI must be freely designable (custom web components; Lit + TypeScript suggested).
+  - Owner's requirement: chore-nag gets its **own entry in the HA sidebar** (full page), not just a dashboard card.
+  - Owner's requirement: the look must be **HA-native** — use HA's theme variables, typography, cards and components so it reads as part of HA. No gradients, pills, glow, emoji-heavy decoration or other trendy flourishes.
 - **Config flow**: pick participants (user ↔ person ↔ notify target), nag interval range, quiet hours, scoring constants.
 
 ## 8. Left to the builder
