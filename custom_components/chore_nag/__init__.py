@@ -7,6 +7,7 @@ from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 
 from .coordinator import ChoreNagCoordinator, noop
+from .services import async_register_services, async_remove_services
 
 PLATFORMS = [Platform.SELECT, Platform.SENSOR, Platform.TODO]
 
@@ -19,6 +20,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChoreNagConfigEntry) -> 
     entry.runtime_data = coordinator
     await coordinator.async_setup()
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    async_register_services(hass)
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
     return True
 
@@ -28,6 +30,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ChoreNagConfigEntry) ->
     if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         return False
     await entry.runtime_data.async_unload()
+    async_remove_services(hass)
     return True
 
 

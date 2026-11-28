@@ -1,0 +1,163 @@
+create_chore:
+  fields:
+    name:
+      required: true
+      selector:
+        text:
+    points:
+      required: true
+      selector:
+        number:
+          min: 1
+          max: 1000
+          mode: box
+    area:
+      selector:
+        text:
+    schedule_type:
+      required: true
+      selector:
+        select:
+          options:
+            - recurring
+            - triggered
+    interval_days:
+      selector:
+        number:
+          min: 0.01
+          max: 365
+          step: 0.01
+          mode: box
+          unit_of_measurement: d
+    delay_hours:
+      selector:
+        number:
+          min: 0.01
+          max: 720
+          step: 0.01
+          mode: box
+          unit_of_measurement: h
+    parent_id:
+      selector:
+        text:
+    nag_window:
+      example: '{"weekdays": [6], "start": "19:00", "end": "22:00"}'
+      selector:
+        object:
+    participant:
+      selector:
+        entity:
+          domain: person
+
+update_chore:
+  fields:
+    chore_id:
+      required: true
+      selector:
+        text:
+    name:
+      selector:
+        text:
+    points:
+      selector:
+        number:
+          min: 1
+          max: 1000
+          mode: box
+    area:
+      selector:
+        text:
+    schedule_type:
+      selector:
+        select:
+          options:
+            - recurring
+            - triggered
+    interval_days:
+      selector:
+        number:
+          min: 0.01
+          max: 365
+          step: 0.01
+          mode: box
+          unit_of_measurement: d
+    delay_hours:
+      selector:
+        number:
+          min: 0.01
+          max: 720
+          step: 0.01
+          mode: box
+          unit_of_measurement: h
+    parent_id:
+      selector:
+        text:
+    nag_window:
+      selector:
+        object:
+    participant:
+      selector:
+        entity:
+          domain: person
+
+delete_chore:
+  fields:
+    chore_id:
+      required: true
+      selector:
+        text:
+    participant:
+      selector:
+        entity:
+          domain: person
+
+complete:
+  fields:
+    chore_id:
+      required: true
+      selector:
+        text:
+    photo_id:
+      selector:
+        text:
+    participant:
+      selector:
+        entity:
+          domain: person
+
+mark_impossible:
+  fields:
+    chore_id:
+      required: true
+      selector:
+        text:
+    return_after:
+      required: true
+      selector:
+        select:
+          options:
+            - "1d"
+            - "3d"
+            - "1w"
+            - after_parent
+    reason:
+      selector:
+        text:
+    participant:
+      selector:
+        entity:
+          domain: person
+
+snooze:
+  fields:
+    participant:
+      selector:
+        entity:
+          domain: person
+
+make_due:
+  fields:
+    chore_id:
+      required: true
+      selector:
+        text:

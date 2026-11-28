@@ -11,6 +11,11 @@ PANEL_URL: Final = "chore-nag"
 STATIC_URL: Final = "/chore_nag_static"
 SIGNAL_CHANGED: Final = "chore_nag_changed"
 
+# Photos: "<YYYY-MM>/<uuid hex>.<ext>"
+PHOTO_MONTH_RE: Final = r"^\d{4}-\d{2}$"
+PHOTO_NAME_RE: Final = r"^[0-9a-f]{32}\.(jpg|png|webp|heic)$"
+PHOTO_ID_RE: Final = r"^\d{4}-\d{2}/[0-9a-f]{32}\.(jpg|png|webp|heic)$"
+
 CONF_PARTICIPANTS: Final = "participants"
 CONF_PERSON: Final = "person"
 CONF_NOTIFY_SERVICE: Final = "notify_service"

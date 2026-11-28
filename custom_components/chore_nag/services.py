@@ -1,0 +1,280 @@
+"""chore_nag.* services, as specified in the frontend/integration contract."""
+
+from __future__ import annotations
+
+from collections.abc import Awaitable, Callable
+from datetime import timedelta
+from typing import Any
+
+import voluptuous as vol
+
+from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
+from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers import config_validation as cv
+
+from .const import DOMAIN, PHOTO_ID_RE
+from .coordinator import ChoreNagCoordinator
+from .core import (
+    ChoreNagError,
+    ChoreSpec,
+    InvalidChore,
+    InvalidReturn,
+    NagWindow,
+    NotDue,
+    Recurring,
+    ReturnAfter,
+    Schedule,
+    Triggered,
+    UnknownChore,
+    UnknownParticipant,
+)
+
+NOT_PARTICIPANT = "You are not a chore-nag participant"
+
+ATTR_CHORE_ID = "chore_id"
+ATTR_PARTICIPANT = "participant"
+ATTR_SCHEDULE_TYPE = "schedule_type"
+ATTR_INTERVAL_DAYS = "interval_days"
+ATTR_DELAY_HOURS = "delay_hours"
+ATTR_PARENT_ID = "parent_id"
+ATTR_NAG_WINDOW = "nag_window"
+SCHEDULE_FIELDS = (ATTR_SCHEDULE_TYPE, ATTR_INTERVAL_DAYS, ATTR_DELAY_HOURS, ATTR_PARENT_ID)
+
+SERVICES = ("create_chore", "update_chore", "delete_chore", "complete", "mark_impossible", "snooze", "make_due")
+
+_POSITIVE = vol.All(vol.Coerce(float), vol.Range(min=0, min_included=False))
+_PARTICIPANT = vol.All(cv.string, vol.Match(r"^person\."))
+_NULLABLE_STR = vol.Any(None, cv.string)
+
+NAG_WINDOW_SCHEMA = vol.Schema(
+    {
+        vol.Required("weekdays"): vol.All(
+            cv.ensure_list, [vol.All(vol.Coerce(int), vol.Range(min=0, max=6))], vol.Length(min=1)
+        ),
+        vol.Required("start"): vol.All(cv.string, vol.Match(r"^\d{1,2}:\d{2}(:\d{2})?$"), cv.time),
+        vol.Required("end"): vol.All(cv.string, vol.Match(r"^\d{1,2}:\d{2}(:\d{2})?$"), cv.time),
+    }
+)
+
+_CHORE_FIELDS = {
+    vol.Optional("area"): _NULLABLE_STR,
+    vol.Optional(ATTR_INTERVAL_DAYS): _POSITIVE,
+    vol.Optional(ATTR_DELAY_HOURS): _POSITIVE,
+    vol.Optional(ATTR_PARENT_ID): _NULLABLE_STR,
+    vol.Optional(ATTR_NAG_WINDOW): vol.Any(None, NAG_WINDOW_SCHEMA),
+    vol.Optional(ATTR_PARTICIPANT): _PARTICIPANT,
+}
+
+CREATE_SCHEMA = vol.Schema(
+    {
+        vol.Required("name"): cv.string,
+        vol.Required("points"): vol.All(vol.Coerce(int), vol.Range(min=1)),
+        vol.Required(ATTR_SCHEDULE_TYPE): vol.In(["recurring", "triggered"]),
+        **_CHORE_FIELDS,
+    }
+)
+
+UPDATE_SCHEMA = vol.Schema(
+    {
+        vol.Required(ATTR_CHORE_ID): cv.string,
+        vol.Optional("name"): cv.string,
+        vol.Optional("points"): vol.All(vol.Coerce(int), vol.Range(min=1)),
+        vol.Optional(ATTR_SCHEDULE_TYPE): vol.In(["recurring", "triggered"]),
+        **_CHORE_FIELDS,
+    }
+)
+
+DELETE_SCHEMA = vol.Schema({vol.Required(ATTR_CHORE_ID): cv.string, vol.Optional(ATTR_PARTICIPANT): _PARTICIPANT})
+
+COMPLETE_SCHEMA = vol.Schema(
+    {
+        vol.Required(ATTR_CHORE_ID): cv.string,
+        vol.Optional("photo_id"): vol.Any(None, vol.All(cv.string, vol.Match(PHOTO_ID_RE))),
+        vol.Optional(ATTR_PARTICIPANT): _PARTICIPANT,
+    }
+)
+
+IMPOSSIBLE_SCHEMA = vol.Schema(
+    {
+        vol.Required(ATTR_CHORE_ID): cv.string,
+        vol.Required("return_after"): vol.In([r.value for r in ReturnAfter]),
+        vol.Optional("reason"): _NULLABLE_STR,
+        vol.Optional(ATTR_PARTICIPANT): _PARTICIPANT,
+    }
+)
+
+SNOOZE_SCHEMA = vol.Schema({vol.Optional(ATTR_PARTICIPANT): _PARTICIPANT})
+
+MAKE_DUE_SCHEMA = vol.Schema({vol.Required(ATTR_CHORE_ID): cv.string})
+
+
+# --- helpers --------------------------------------------------------------------------
+
+
+def _coordinator(hass: HomeAssistant) -> ChoreNagCoordinator:
+    entries = hass.config_entries.async_loaded_entries(DOMAIN)
+    if not entries:
+        raise ServiceValidationError("chore-nag is not loaded")
+    return entries[0].runtime_data
+
+
+def _actor(coordinator: ChoreNagCoordinator, call: ServiceCall) -> str:
+    if (pid := call.data.get(ATTR_PARTICIPANT)) is not None:
+        if pid not in coordinator.house.state.participants:
+            raise ServiceValidationError(f"{pid} is not a chore-nag participant")
+        return pid
+    actor = coordinator.actor_for_user(call.context.user_id)
+    if actor is None:
+        raise ServiceValidationError(NOT_PARTICIPANT)
+    return actor
+
+
+def _message(err: ChoreNagError) -> str:
+    detail = str(err)
+    if isinstance(err, UnknownChore):
+        return f"Unknown chore {detail}"
+    if isinstance(err, UnknownParticipant):
+        return f"Unknown participant {detail}"
+    if isinstance(err, NotDue):
+        return "This chore is not due"
+    if isinstance(err, InvalidReturn):
+        return f"Invalid return choice: {detail}"
+    if isinstance(err, InvalidChore):
+        return f"Invalid chore: {detail}"
+    return detail or type(err).__name__
+
+
+def _window(data: dict[str, Any] | None) -> NagWindow | None:
+    if data is None:
+        return None
+    return NagWindow(frozenset(data["weekdays"]), data["start"], data["end"])
+
+
+def _schedule(data: dict[str, Any], current: Schedule | None) -> Schedule:
+    """Build a schedule from contract fields, filling unspecified fields from `current`."""
+    kind = data.get(ATTR_SCHEDULE_TYPE)
+    if kind is None:
+        kind = "recurring" if isinstance(current, Recurring) else "triggered"
+    if kind == "recurring":
+        if ATTR_INTERVAL_DAYS in data:
+            return Recurring(timedelta(days=data[ATTR_INTERVAL_DAYS]))
+        if isinstance(current, Recurring):
+            return Recurring(current.interval)
+        raise ServiceValidationError("A recurring chore needs interval_days > 0")
+    if ATTR_DELAY_HOURS in data:
+        delay = timedelta(hours=data[ATTR_DELAY_HOURS])
+    elif isinstance(current, Triggered):
+        delay = current.delay
+    else:
+        raise ServiceValidationError("A triggered chore needs delay_hours > 0")
+    if ATTR_PARENT_ID in data:
+        parent = data[ATTR_PARENT_ID] or None
+    else:
+        parent = current.parent_id if isinstance(current, Triggered) else None
+    return Triggered(delay, parent)
+
+
+async def _run(coordinator: ChoreNagCoordinator, op: Callable) -> Any:
+    try:
+        return await coordinator.async_run(op)
+    except ChoreNagError as err:
+        raise ServiceValidationError(_message(err)) from err
+
+
+# --- handlers -------------------------------------------------------------------------
+
+
+async def _create_chore(call: ServiceCall) -> ServiceResponse:
+    coordinator = _coordinator(call.hass)
+    actor = _actor(coordinator, call)
+    data = call.data
+    spec = ChoreSpec(
+        name=data["name"],
+        points=data["points"],
+        schedule=_schedule(data, None),
+        area=data.get("area") or None,
+        nag_window=_window(data.get(ATTR_NAG_WINDOW)),
+    )
+    chore = await _run(coordinator, lambda h, now: h.create_chore(actor, spec, now))
+    return {"chore_id": chore.id}
+
+
+async def _update_chore(call: ServiceCall) -> None:
+    coordinator = _coordinator(call.hass)
+    actor = _actor(coordinator, call)
+    data = call.data
+    chore_id = data[ATTR_CHORE_ID]
+    chore = coordinator.house.state.chores.get(chore_id)
+    if chore is None:
+        raise ServiceValidationError(f"Unknown chore {chore_id}")
+    changes: dict[str, Any] = {}
+    for key in ("name", "points"):
+        if key in data:
+            changes[key] = data[key]
+    if "area" in data:
+        changes["area"] = data["area"] or None
+    if any(key in data for key in SCHEDULE_FIELDS):
+        changes["schedule"] = _schedule(data, chore.schedule)
+    if ATTR_NAG_WINDOW in data:
+        changes["nag_window"] = _window(data[ATTR_NAG_WINDOW])
+    await _run(coordinator, lambda h, now: h.update_chore(actor, chore_id, changes, now))
+
+
+async def _delete_chore(call: ServiceCall) -> None:
+    coordinator = _coordinator(call.hass)
+    actor = _actor(coordinator, call)
+    chore_id = call.data[ATTR_CHORE_ID]
+    await _run(coordinator, lambda h, now: h.delete_chore(actor, chore_id, now))
+
+
+async def _complete(call: ServiceCall) -> None:
+    coordinator = _coordinator(call.hass)
+    actor = _actor(coordinator, call)
+    chore_id = call.data[ATTR_CHORE_ID]
+    photo_id = call.data.get("photo_id")
+    await _run(coordinator, lambda h, now: h.complete(actor, chore_id, now, photo_id))
+
+
+async def _mark_impossible(call: ServiceCall) -> None:
+    coordinator = _coordinator(call.hass)
+    actor = _actor(coordinator, call)
+    chore_id = call.data[ATTR_CHORE_ID]
+    returns = call.data["return_after"]
+    reason = call.data.get("reason") or None
+    await _run(coordinator, lambda h, now: h.mark_impossible(actor, chore_id, returns, now, reason))
+
+
+async def _snooze(call: ServiceCall) -> None:
+    coordinator = _coordinator(call.hass)
+    actor = _actor(coordinator, call)
+    await _run(coordinator, lambda h, now: h.snooze(actor, now))
+
+
+async def _make_due(call: ServiceCall) -> None:
+    coordinator = _coordinator(call.hass)
+    chore_id = call.data[ATTR_CHORE_ID]
+    await _run(coordinator, lambda h, now: h.make_due(chore_id, now))
+
+
+_HANDLERS: dict[str, tuple[Callable[[ServiceCall], Awaitable[Any]], vol.Schema]] = {
+    "create_chore": (_create_chore, CREATE_SCHEMA),
+    "update_chore": (_update_chore, UPDATE_SCHEMA),
+    "delete_chore": (_delete_chore, DELETE_SCHEMA),
+    "complete": (_complete, COMPLETE_SCHEMA),
+    "mark_impossible": (_mark_impossible, IMPOSSIBLE_SCHEMA),
+    "snooze": (_snooze, SNOOZE_SCHEMA),
+    "make_due": (_make_due, MAKE_DUE_SCHEMA),
+}
+
+
+def async_register_services(hass: HomeAssistant) -> None:
+    for name, (handler, schema) in _HANDLERS.items():
+        if hass.services.has_service(DOMAIN, name):
+            continue
+        supports = SupportsResponse.OPTIONAL if name == "create_chore" else SupportsResponse.NONE
+        hass.services.async_register(DOMAIN, name, handler, schema=schema, supports_response=supports)
+
+
+def async_remove_services(hass: HomeAssistant) -> None:
+    for name in SERVICES:
+        hass.services.async_remove(DOMAIN, name)
