@@ -12,9 +12,11 @@ from .models import (
     EVENT_CHORE_COMPLETED,
     EVENT_CHORE_DUE,
     EVENT_NAG_SENT,
+    EVENT_TITLE_AWARDED,
     Chore,
     Effects,
     FeedEntry,
+    HallOfFameEntry,
     HouseState,
     Impossible,
     InvalidChore,
@@ -27,6 +29,7 @@ from .models import (
     Recurring,
     ReturnAfter,
     Schedule,
+    Scores,
     Settings,
     SkipEntry,
     Triggered,
@@ -36,6 +39,7 @@ from .models import (
 from .schedule import (
     early_fraction,
     in_quiet_hours,
+    month_key,
     nag_delay,
     next_month_start,
     next_window_start,
@@ -55,6 +59,21 @@ class ChoreSpec:
 
 
 _UPDATABLE = ("name", "points", "area", "schedule", "nag_window")
+
+_MONTH_NAMES = (
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+)
 
 _RETURN_DELAYS = {
     ReturnAfter.DAY_1: timedelta(days=1),
@@ -480,4 +499,40 @@ class House:
     # --- monthly rollover -------------------------------------------------------
 
     def rollover_if_needed(self, now: datetime) -> Effects:
-        return Effects()
+        """At most once per call: award titles for the stored month, reset scores, prune logs."""
+        effects = Effects()
+        current = month_key(now, self.tz)
+        scores = self.state.scores
+        if current == scores.month:
+            return effects
+
+        month = scores.month
+        awards: list[tuple[str, dict[str, float]]] = []
+        if scores.points and max(scores.points.values()) > 0:
+            awards.append(("hardest_worker", scores.points))
+        if any(v != 0 for v in scores.initiative.values()):
+            awards.append(("most_independent", scores.initiative))
+
+        for title, table in awards:
+            best = float(max(table.values()))
+            winners = sorted(pid for pid, v in table.items() if v == best)
+            self.state.hall_of_fame.append(HallOfFameEntry(month=month, title=title, winners=winners, score=best))
+            self._log(now, "title_awarded", None, None, {"month": month, "title": title, "winners": winners, "score": best})
+            effects.events.append((EVENT_TITLE_AWARDED, {"month": month, "title": title, "winners": winners}))
+            effects.announce.append(self._announcement(month, title, winners, best))
+
+        self.state.scores = Scores(month=current, points={}, initiative={})
+        cutoff = now - self.settings.retention
+        self.state.feed = [e for e in self.state.feed if e.at >= cutoff]
+        self.state.skips = [e for e in self.state.skips if e.at >= cutoff]
+        return effects
+
+    def _announcement(self, month: str, title: str, winners: list[str], score: float) -> str:
+        year, mon = month.split("-")
+        label = f"{_MONTH_NAMES[int(mon) - 1]} {year}"
+        names = " & ".join(
+            self.state.participants[w].name if w in self.state.participants else w for w in winners
+        )
+        if title == "hardest_worker":
+            return f"Hardest Worker of {label}: {names} ({score:g} pts)"
+        return f"Most Independent of {label}: {names} ({score:+g})"
