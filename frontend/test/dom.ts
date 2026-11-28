@@ -21,14 +21,22 @@ export function deepQuery<T extends Element = HTMLElement>(root: ParentNode, sel
 
 export function deepText(root: Element): string {
   const parts: string[] = [];
+  // Adjacent text nodes (Lit splits interpolations) join directly; element boundaries add a space.
   const walk = (node: Node) => {
-    if (node.nodeType === 3) parts.push(node.textContent ?? "");
+    if (node.nodeType === 3) {
+      parts.push(node.textContent ?? "");
+      return;
+    }
+    if (node.nodeType !== 1 && node.nodeType !== 11) return;
+    if (node.nodeType === 1 && (node as Element).localName === "style") return;
+    parts.push(" ");
     const sr = (node as Element).shadowRoot;
     if (sr) sr.childNodes.forEach(walk);
     node.childNodes.forEach(walk);
+    parts.push(" ");
   };
   walk(root);
-  return parts.join(" ").replace(/\s+/g, " ").trim();
+  return parts.join("").replace(/\s+/g, " ").trim();
 }
 
 /** Let promises, timers and Lit updates (including nested elements) settle. */

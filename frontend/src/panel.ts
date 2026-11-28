@@ -1,6 +1,11 @@
 import { LitElement, css, html, nothing, type TemplateResult } from "lit";
 import "./components/chore-actions-dialog";
+import "./components/chore-editor";
 import "./components/due-list";
+import "./components/feed-view";
+import "./components/hall-of-fame";
+import "./components/leaderboard";
+import "./components/skips-view";
 import { choreById } from "./chores";
 import { define, haAlert } from "./ha";
 import { ChoreNagStore } from "./store";
@@ -225,9 +230,9 @@ export class ChoreNagPanel extends LitElement {
     }
   }
 
-  private renderView(readOnly: boolean): TemplateResult | typeof nothing {
+  private renderView(tab: Tab, readOnly: boolean): TemplateResult | typeof nothing {
     const store = this.store!;
-    switch (this._tab) {
+    switch (tab) {
       case "due":
         return html`<chore-nag-due-list
           .store=${store}
@@ -235,6 +240,16 @@ export class ChoreNagPanel extends LitElement {
           ?readOnly=${readOnly}
           @open-chore=${(e: CustomEvent<{ id: string }>) => (this._dialogId = e.detail.id)}
         ></chore-nag-due-list>`;
+      case "feed":
+        return html`<chore-nag-feed-view .store=${store} .now=${this._now}></chore-nag-feed-view>`;
+      case "skips":
+        return html`<chore-nag-skips-view .store=${store} .now=${this._now}></chore-nag-skips-view>`;
+      case "leaderboard":
+        return html`<chore-nag-leaderboard .store=${store}></chore-nag-leaderboard>`;
+      case "chores":
+        return html`<chore-nag-chore-editor .store=${store} ?readOnly=${readOnly}></chore-nag-chore-editor>`;
+      case "hall-of-fame":
+        return html`<chore-nag-hall-of-fame .store=${store}></chore-nag-hall-of-fame>`;
       default:
         return nothing;
     }
@@ -277,7 +292,7 @@ export class ChoreNagPanel extends LitElement {
           ? store?.error
             ? nothing
             : html`<div class="loading">Loading…</div>`
-          : this.renderView(readOnly)}
+          : this.renderView(tab, readOnly)}
       </div>
       ${this._dialogId && !readOnly
         ? html`<chore-nag-actions-dialog
