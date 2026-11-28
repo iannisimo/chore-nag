@@ -38,6 +38,10 @@ async def test_state_matches_contract(hass, coordinator, hass_ws_client, hass_ad
         DOMAIN, "mark_impossible", {"chore_id": parent.id, "return_after": "3d", "reason": "broken"},
         blocking=True, context=Context(user_id=hass_admin_user.id),
     )
+    await hass.services.async_call(
+        DOMAIN, "create_chore", {"name": "Load dishwasher", "points": 5, "schedule_type": "manual"},
+        blocking=True, context=Context(user_id=hass_admin_user.id),
+    )
     state = await _ws(hass_ws_client, hass, {"type": "chore_nag/state"})
     assert set(state) == STATE_KEYS
     assert state["me"] == "person.ann"
@@ -65,6 +69,10 @@ async def test_state_matches_contract(hass, coordinator, hass_ws_client, hass_ad
     assert hang["due_at"] is None
     assert hang["area"] is None
     assert hang["last_recipient"] is None
+    dish = chores["Load dishwasher"]
+    assert dish["schedule"] == {"type": "manual"}
+    assert dish["status"] == "not_due" and dish["due_at"] is None
+    assert dish["early_fraction"] == 1.0
     assert state["scores"] == {"month": "2026-11", "points": {}, "initiative": {}}
     assert state["hall_of_fame"] == []
     assert state["settings"] == {

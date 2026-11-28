@@ -206,6 +206,27 @@ describe("chore editor", () => {
     ]);
   });
 
+  it("creates a chore with no schedule", async () => {
+    const { el, hass } = await mountView("chore-nag-chore-editor");
+    click(deepQuery(el, '[data-action="add"]'));
+    await settle(el);
+    setInput(el, "input[name=name]", "Load dishwasher");
+    setInput(el, "input[name=points]", "3");
+    check(el, 'input[name=schedule_type][value="manual"]');
+    await settle(el);
+    expect(deepQuery(el, "input[name=interval_days]")).toBeNull();
+    expect(deepQuery(el, "input[name=delay_hours]")).toBeNull();
+    click(deepQuery(el, '[data-action="save"]'));
+    await settle(el);
+    expect(hass.serviceCalls).toEqual([
+      {
+        domain: "chore_nag",
+        service: "create_chore",
+        data: { name: "Load dishwasher", points: 3, schedule_type: "manual" },
+      },
+    ]);
+  });
+
   it("triggered with a parent sends parent_id, plus nag window", async () => {
     const { el, hass } = await mountView("chore-nag-chore-editor");
     click(deepQuery(el, '[data-action="add"]'));

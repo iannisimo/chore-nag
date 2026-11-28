@@ -26,7 +26,12 @@ class Triggered:
     parent_id: str | None = None
 
 
-Schedule = Recurring | Triggered
+@dataclass
+class Manual:
+    """No schedule: never due on its own. Done whenever it happens (e.g. as a parent for others)."""
+
+
+Schedule = Recurring | Triggered | Manual
 
 
 @dataclass(frozen=True)

@@ -8,6 +8,7 @@ A Home Assistant integration that nags housemates about chores when they're home
   - **Most Independent** goes to whoever has the highest *initiative*. Initiative goes up when you do a chore you weren't nagged about, and down when you skip a nag.
 - **Honor system with optional photo proof.** A photo earns +20% points.
 - **Chores can depend on each other.** For example, *Hang clothes* becomes due 2h after *Load washing machine*. Any HA automation can also make a chore due, for example when a washing-machine plug's power drops to zero.
+- **Chores with no schedule** are never nagged on their own; you log them when you do them. They work as starting points: *Load dishwasher* (no schedule) → *Unload dishwasher* (5h after).
 - **Mark a chore "impossible"** (for example, no clean sheets) and choose when it comes back: 1 day, 3 days, 1 week, or after the next parent chore. Marking a chore impossible earns no points and costs no initiative.
 - **Runs entirely inside Home Assistant.** chore-nag has no cloud service of its own. Notifications go through the HA Companion app.
 

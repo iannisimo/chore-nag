@@ -56,6 +56,7 @@ export function returnOptions(state: State | null, chore: Chore): ReturnAfter[] 
 export function scheduleLabel(state: State | null, chore: Chore): string {
   const s = chore.schedule;
   if (s.type === "recurring") return `Every ~${formatPoints(s.interval_days)} ${s.interval_days === 1 ? "day" : "days"}`;
+  if (s.type === "manual") return "No schedule";
   const hrs = `~${formatPoints(s.delay_hours)} ${s.delay_hours === 1 ? "hour" : "hours"}`;
   const parent = s.parent_id ? choreById(state, s.parent_id)?.name : undefined;
   return parent ? `${hrs} after ${parent}` : `${hrs} after an automation triggers it`;
@@ -73,6 +74,7 @@ export function upcomingLabel(state: State | null, chore: Chore, now: Date): str
     const parent = parentName(state, chore);
     return parent ? `after next ${parent}` : "when an automation triggers it";
   }
+  if (chore.schedule.type === "manual") return "any time";
   return "not scheduled";
 }
 

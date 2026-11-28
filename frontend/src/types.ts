@@ -4,7 +4,8 @@ export type Participant = { id: string; name: string; user_id: string | null; ho
 
 export type Schedule =
   | { type: "recurring"; interval_days: number }
-  | { type: "triggered"; delay_hours: number; parent_id: string | null };
+  | { type: "triggered"; delay_hours: number; parent_id: string | null }
+  | { type: "manual" };
 
 export type NagWindow = { weekdays: number[]; start: string; end: string }; // 0=Mon, "HH:MM" local
 
@@ -44,7 +45,7 @@ export type ChoreData = {
   name?: string;
   points?: number;
   area?: string | null;
-  schedule_type?: "recurring" | "triggered";
+  schedule_type?: "recurring" | "triggered" | "manual";
   interval_days?: number;
   delay_hours?: number;
   parent_id?: string | null;

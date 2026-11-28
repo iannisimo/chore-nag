@@ -14,6 +14,7 @@ from .models import (
     NagState,
     NagWindow,
     Participant,
+    Manual,
     Recurring,
     Schedule,
     Scores,
@@ -65,6 +66,8 @@ def time_from(v: str) -> time:
 def schedule_to_dict(s: Schedule) -> dict[str, Any]:
     if isinstance(s, Recurring):
         return {"type": "recurring", "interval": td_to(s.interval)}
+    if isinstance(s, Manual):
+        return {"type": "manual"}
     return {"type": "triggered", "delay": td_to(s.delay), "parent_id": s.parent_id}
 
 
@@ -73,6 +76,8 @@ def schedule_from_dict(d: dict[str, Any]) -> Schedule:
         return Recurring(interval=td_from(d["interval"]))
     if d["type"] == "triggered":
         return Triggered(delay=td_from(d["delay"]), parent_id=d.get("parent_id"))
+    if d["type"] == "manual":
+        return Manual()
     raise ValueError(f"unknown schedule type {d['type']!r}")
 
 

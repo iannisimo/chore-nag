@@ -66,6 +66,7 @@ Every housemate can create, edit and delete chores and change their points. Ever
 - **schedule**, exactly one of:
   - **recurring**: "due ~N days after last completed" (interval measured from last completion, not fixed calendar dates);
   - **triggered**: "due ~D after *<parent chore>* is completed" (e.g. *Hang clothes* due 2h after *Load washing machine*). A triggered chore is not *nagged about* until its trigger fires (it can still be completed anytime, see 6.5). Triggers may also come from any HA event: user automations call a `chore_nag.make_due` service (e.g. washing-machine smart plug power drops to 0).
+  - **no schedule** (`manual`): never due or nagged on its own; logged whenever someone does it, earning full points. Its purpose is to be a starting point for triggered chores (*Load dishwasher* → *Unload dishwasher* 5h later). `make_due` can still make it due.
 - optional **nag window** (days/times when nagging about this chore is allowed, e.g. bins only Sunday evening).
 
 Chore states: `not_due` → `due` → (`completed` | `impossible`) → back to `not_due`.

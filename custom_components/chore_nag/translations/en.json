@@ -81,7 +81,7 @@
         },
         "schedule_type": {
           "name": "Schedule type",
-          "description": "recurring (every N days) or triggered (after another chore or an event)."
+          "description": "recurring (every N days), triggered (after another chore or an event) or manual (no schedule: done whenever it happens, e.g. as the starting point for other chores)."
         },
         "interval_days": {
           "name": "Interval",
@@ -127,7 +127,7 @@
         },
         "schedule_type": {
           "name": "Schedule type",
-          "description": "recurring (every N days) or triggered (after another chore or an event)."
+          "description": "recurring (every N days), triggered (after another chore or an event) or manual (no schedule: done whenever it happens, e.g. as the starting point for other chores)."
         },
         "interval_days": {
           "name": "Interval",

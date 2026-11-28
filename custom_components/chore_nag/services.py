@@ -21,6 +21,7 @@ from .core import (
     InvalidReturn,
     NagWindow,
     NotDue,
+    Manual,
     Recurring,
     ReturnAfter,
     Schedule,
@@ -69,7 +70,7 @@ CREATE_SCHEMA = vol.Schema(
     {
         vol.Required("name"): cv.string,
         vol.Required("points"): vol.All(vol.Coerce(int), vol.Range(min=1)),
-        vol.Required(ATTR_SCHEDULE_TYPE): vol.In(["recurring", "triggered"]),
+        vol.Required(ATTR_SCHEDULE_TYPE): vol.In(["recurring", "triggered", "manual"]),
         **_CHORE_FIELDS,
     }
 )
@@ -79,7 +80,7 @@ UPDATE_SCHEMA = vol.Schema(
         vol.Required(ATTR_CHORE_ID): cv.string,
         vol.Optional("name"): cv.string,
         vol.Optional("points"): vol.All(vol.Coerce(int), vol.Range(min=1)),
-        vol.Optional(ATTR_SCHEDULE_TYPE): vol.In(["recurring", "triggered"]),
+        vol.Optional(ATTR_SCHEDULE_TYPE): vol.In(["recurring", "triggered", "manual"]),
         **_CHORE_FIELDS,
     }
 )
@@ -154,7 +155,11 @@ def _schedule(data: dict[str, Any], current: Schedule | None) -> Schedule:
     """Build a schedule from contract fields, filling unspecified fields from `current`."""
     kind = data.get(ATTR_SCHEDULE_TYPE)
     if kind is None:
-        kind = "recurring" if isinstance(current, Recurring) else "triggered"
+        kind = (
+            "recurring" if isinstance(current, Recurring) else "manual" if isinstance(current, Manual) else "triggered"
+        )
+    if kind == "manual":
+        return Manual()
     if kind == "recurring":
         if ATTR_INTERVAL_DAYS in data:
             return Recurring(timedelta(days=data[ATTR_INTERVAL_DAYS]))

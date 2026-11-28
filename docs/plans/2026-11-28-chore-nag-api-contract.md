@@ -11,7 +11,8 @@ type Participant = { id: string; name: string; user_id: string | null; home: boo
 
 type Schedule =
   | { type: "recurring"; interval_days: number }
-  | { type: "triggered"; delay_hours: number; parent_id: string | null };
+  | { type: "triggered"; delay_hours: number; parent_id: string | null }
+  | { type: "manual" };              // no schedule: never due on its own; done whenever; can be a parent
 
 type NagWindow = { weekdays: number[]; start: string; end: string };   // 0=Mon, "HH:MM" local
 
@@ -60,7 +61,7 @@ The acting participant is resolved from the calling HA user; `participant` (a `p
 
 | service | data |
 |---|---|
-| `create_chore` | `name`, `points`, `area?`, `schedule_type: "recurring"\|"triggered"`, `interval_days?`, `delay_hours?`, `parent_id?`, `nag_window?: NagWindow` |
+| `create_chore` | `name`, `points`, `area?`, `schedule_type: "recurring"\|"triggered"\|"manual"`, `interval_days?`, `delay_hours?`, `parent_id?`, `nag_window?: NagWindow` |
 | `update_chore` | `chore_id` + any field of `create_chore` (`nag_window: null` removes it) |
 | `delete_chore` | `chore_id` |
 | `complete` | `chore_id`, `photo_id?`, `participant?` |

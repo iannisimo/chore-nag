@@ -17,8 +17,10 @@ import { define, haAlert, haButton, haIconButton, isDefined } from "../ha";
 import type { ChoreNagStore } from "../store";
 import { sharedStyles } from "../styles";
 import type { Chore, ReturnAfter } from "../types";
+import { canUseCamera } from "./camera-capture";
+import "./camera-capture";
 
-type Mode = "actions" | "impossible" | "after";
+type Mode = "actions" | "camera" | "impossible" | "after";
 
 /**
  * Actions for one chore: Done, Done with photo, Mark impossible; after a completion it lists
@@ -197,8 +199,37 @@ export class ChoreNagActionsDialog extends LitElement {
     if (file) void this.complete(chore, file);
   }
 
+  /** In-page camera when available (webviews may ignore `capture`); else the file input. */
   private choosePhoto() {
-    this.renderRoot.querySelector<HTMLInputElement>("input[type=file]")?.click();
+    if (canUseCamera()) this._mode = "camera";
+    else this.pickFile(true);
+  }
+
+  private pickFile(camera: boolean) {
+    this.renderRoot.querySelector<HTMLInputElement>(camera ? "input[data-camera]" : "input[data-gallery]")?.click();
+  }
+
+  private renderCamera(chore: Chore): TemplateResult {
+    return html`
+      <chore-nag-camera
+        @camera-photo=${(e: CustomEvent<{ file: File }>) => {
+          this._mode = "actions";
+          void this.complete(chore, e.detail.file);
+        }}
+        @camera-gallery=${() => this.pickFile(false)}
+        @camera-cancel=${() => (this._mode = "actions")}
+      ></chore-nag-camera>
+      ${this.fileInputs(chore)}
+    `;
+  }
+
+  private fileInputs(chore: Chore): TemplateResult {
+    const onChange = (e: Event) => {
+      this._mode = "actions";
+      this.onPhoto(e, chore);
+    };
+    return html`<input class="hidden-input" type="file" accept="image/*" capture="environment" data-camera @change=${onChange} />
+      <input class="hidden-input" type="file" accept="image/*" data-gallery @change=${onChange} />`;
   }
 
   private renderActions(chore: Chore): TemplateResult {
@@ -230,13 +261,7 @@ export class ChoreNagActionsDialog extends LitElement {
             })
           : nothing}
       </div>
-      <input
-        class="hidden-input"
-        type="file"
-        accept="image/*"
-        capture="environment"
-        @change=${(e: Event) => this.onPhoto(e, chore)}
-      />
+      ${this.fileInputs(chore)}
       ${this._busy === "photo" ? html`<p class="status" role="status">Uploading photo…</p>` : nothing}
     `;
   }
@@ -323,6 +348,7 @@ export class ChoreNagActionsDialog extends LitElement {
     if (this._mode === "after") body = this.renderAfter();
     else if (!chore) body = html`<p class="intro">This chore no longer exists.</p>`;
     else if (this._mode === "impossible") body = this.renderImpossible(chore);
+    else if (this._mode === "camera") body = this.renderCamera(chore);
     else body = this.renderActions(chore);
 
     const content = html`

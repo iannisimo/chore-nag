@@ -10,7 +10,7 @@ import pytest
 import voluptuous as vol
 
 from custom_components.chore_nag.const import DOMAIN
-from custom_components.chore_nag.core import NagWindow, Recurring, Triggered
+from custom_components.chore_nag.core import Manual, NagWindow, Recurring, Triggered
 
 
 async def call(hass, service, data, user_id=None, return_response=False):
@@ -49,6 +49,16 @@ async def test_create_triggered(hass, coordinator, ann):
         hass, ann, name="Hang clothes", schedule_type="triggered", delay_hours=2, parent_id=parent
     )
     assert coordinator.house.state.chores[child].schedule == Triggered(timedelta(hours=2), parent)
+
+
+async def test_create_manual_and_switch(hass, coordinator, ann):
+    chore_id = await create(hass, ann, name="Load dishwasher", schedule_type="manual")
+    chore = coordinator.house.state.chores[chore_id]
+    assert chore.schedule == Manual() and chore.due_at is None
+    await call(hass, "update_chore", {"chore_id": chore_id, "name": "Load the dishwasher"}, ann)
+    assert chore.schedule == Manual()
+    await call(hass, "update_chore", {"chore_id": chore_id, "schedule_type": "recurring", "interval_days": 2}, ann)
+    assert chore.schedule == Recurring(timedelta(days=2))
 
 
 async def test_schedule_fields_required(hass, coordinator, ann):

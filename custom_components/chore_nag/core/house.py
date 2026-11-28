@@ -26,6 +26,7 @@ from .models import (
     NagWindow,
     NotDue,
     Participant,
+    Manual,
     Recurring,
     ReturnAfter,
     Schedule,
@@ -179,6 +180,8 @@ class House:
                     seen.add(cur)
                     parent = self.state.chores.get(cur)
                     cur = parent.schedule.parent_id if parent and isinstance(parent.schedule, Triggered) else None
+            return schedule
+        if isinstance(schedule, Manual):
             return schedule
         raise InvalidChore("invalid schedule")
 

@@ -7,13 +7,19 @@ import type { ChoreNagStore } from "../store";
 import { sharedStyles } from "../styles";
 import type { Chore, ChoreData, NagWindow } from "../types";
 
+const SCHEDULE_CHOICES = {
+  recurring: "Repeats after it was last done",
+  triggered: "Follows another chore or an automation",
+  manual: "No schedule: log it when you do it",
+} as const;
+
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]; // 0 = Monday
 
 type Form = {
   name: string;
   area: string;
   points: string;
-  schedule_type: "recurring" | "triggered";
+  schedule_type: "recurring" | "triggered" | "manual";
   interval_days: string;
   delay_hours: string;
   parent_id: string; // "" = only via automation
@@ -48,7 +54,7 @@ function formFromChore(c: Chore): Form {
   f.points = String(c.points);
   f.schedule_type = c.schedule.type;
   if (c.schedule.type === "recurring") f.interval_days = String(c.schedule.interval_days);
-  else {
+  else if (c.schedule.type === "triggered") {
     f.delay_hours = String(c.schedule.delay_hours);
     f.parent_id = c.schedule.parent_id ?? "";
   }
@@ -70,7 +76,7 @@ export function validate(f: Form): Errors {
   if (f.schedule_type === "recurring") {
     const n = Number(f.interval_days);
     if (f.interval_days.trim() === "" || !Number.isFinite(n) || n <= 0) e.interval_days = "Must be more than 0.";
-  } else {
+  } else if (f.schedule_type === "triggered") {
     const n = Number(f.delay_hours);
     if (f.delay_hours.trim() === "" || !Number.isFinite(n) || n <= 0) e.delay_hours = "Must be more than 0.";
   }
@@ -91,7 +97,7 @@ export function createPayload(f: Form): ChoreData {
   const d: ChoreData = { name: f.name.trim(), points: Number(f.points), schedule_type: f.schedule_type };
   if (f.area.trim()) d.area = f.area.trim();
   if (f.schedule_type === "recurring") d.interval_days = Number(f.interval_days);
-  else {
+  else if (f.schedule_type === "triggered") {
     d.delay_hours = Number(f.delay_hours);
     if (f.parent_id) d.parent_id = f.parent_id;
   }
@@ -115,13 +121,13 @@ export function updatePayload(c: Chore, f: Form): ChoreData {
   if (f.schedule_type !== s.type) {
     d.schedule_type = f.schedule_type;
     if (f.schedule_type === "recurring") d.interval_days = Number(f.interval_days);
-    else {
+    else if (f.schedule_type === "triggered") {
       d.delay_hours = Number(f.delay_hours);
       if (f.parent_id) d.parent_id = f.parent_id;
     }
   } else if (s.type === "recurring") {
     if (Number(f.interval_days) !== s.interval_days) d.interval_days = Number(f.interval_days);
-  } else {
+  } else if (s.type === "triggered") {
     if (Number(f.delay_hours) !== s.delay_hours) d.delay_hours = Number(f.delay_hours);
     const parent = f.parent_id || null;
     if (parent !== s.parent_id) d.parent_id = parent;
@@ -150,6 +156,10 @@ export class ChoreNagChoreEditor extends LitElement {
     css`
       .form {
         padding: 0 16px 8px;
+      }
+      .hint {
+        margin: 0 0 16px;
+        color: var(--secondary-text-color);
       }
       fieldset {
         border: none;
@@ -309,7 +319,7 @@ export class ChoreNagChoreEditor extends LitElement {
 
         <fieldset>
           <legend>Schedule</legend>
-          ${(["recurring", "triggered"] as const).map(
+          ${(["recurring", "triggered", "manual"] as const).map(
             (t) => html`<label class="choice">
               <input
                 type="radio"
@@ -320,12 +330,14 @@ export class ChoreNagChoreEditor extends LitElement {
                 @change=${(e: Event) => {
                   if ((e.target as HTMLInputElement).checked) this.set("schedule_type", t);
                 }}
-              />${t === "recurring" ? "Repeats after it was last done" : "Follows another chore or an automation"}
+              />${SCHEDULE_CHOICES[t]}
             </label>`,
           )}
         </fieldset>
 
-        ${f.schedule_type === "recurring"
+        ${f.schedule_type === "manual"
+          ? html`<p class="hint">Never nagged on its own. Use it as the starting point for other chores, like <em>Load dishwasher</em> before <em>Unload dishwasher</em>.</p>`
+          : f.schedule_type === "recurring"
           ? this.textField("interval_days", "Every ~N days", "number", { min: "0", step: "any", inputmode: "decimal" })
           : html`<div class="two">
               ${this.textField("delay_hours", "~N hours after", "number", { min: "0", step: "any", inputmode: "decimal" })}

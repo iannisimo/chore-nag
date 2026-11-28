@@ -14,7 +14,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import CONF_DEBUG, CONF_SKIPS_IN_FEED, DOMAIN, SIGNAL_CHANGED
 from .coordinator import ChoreNagCoordinator
-from .core import Chore, FeedEntry, Recurring, ReturnAfter, SkipEntry, early_fraction
+from .core import Chore, FeedEntry, Manual, Recurring, ReturnAfter, SkipEntry, early_fraction
 from .core.serialize import window_to_dict
 
 DEFAULT_LIMIT = 50
@@ -41,6 +41,8 @@ def chore_view(chore: Chore, now: datetime) -> dict[str, Any]:
             "type": "recurring",
             "interval_days": _number(chore.schedule.interval.total_seconds() / 86400),
         }
+    elif isinstance(chore.schedule, Manual):
+        schedule = {"type": "manual"}
     else:
         schedule = {
             "type": "triggered",
