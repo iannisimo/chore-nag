@@ -14,12 +14,16 @@ from .models import (
     Effects,
     FeedEntry,
     HouseState,
+    Impossible,
     InvalidChore,
+    InvalidReturn,
     Nag,
     NagState,
     NagWindow,
+    NotDue,
     Participant,
     Recurring,
+    ReturnAfter,
     Schedule,
     Settings,
     Triggered,
@@ -40,6 +44,12 @@ class ChoreSpec:
 
 
 _UPDATABLE = ("name", "points", "area", "schedule", "nag_window")
+
+_RETURN_DELAYS = {
+    ReturnAfter.DAY_1: timedelta(days=1),
+    ReturnAfter.DAYS_3: timedelta(days=3),
+    ReturnAfter.WEEK_1: timedelta(days=7),
+}
 
 
 class House:
@@ -275,3 +285,59 @@ class House:
             )
         )
         return effects
+
+    # --- impossible, snooze, make_due ---------------------------------------------
+
+    def mark_impossible(
+        self, actor: str, chore_id: str, returns: ReturnAfter, now: datetime, reason: str | None = None
+    ) -> Effects:
+        self._require_participant(actor)
+        chore = self._chore(chore_id)
+        if chore.status != "due":
+            raise NotDue(chore_id)
+        try:
+            returns = ReturnAfter(returns)
+        except ValueError:
+            raise InvalidReturn(str(returns)) from None
+        after_parent = returns is ReturnAfter.AFTER_PARENT
+        if after_parent and not (isinstance(chore.schedule, Triggered) and chore.schedule.parent_id):
+            raise InvalidReturn("after_parent requires a triggered chore with a parent")
+        effects = Effects()
+        self._clear_pending(chore, effects)
+        chore.nag = NagState()
+        chore.status = "impossible"
+        chore.impossible = Impossible(
+            by=actor,
+            at=now,
+            reason=reason,
+            resume_at=None if after_parent else now + _RETURN_DELAYS[returns],
+            after_parent=after_parent,
+        )
+        self._log(now, "chore_impossible", actor, chore, {"reason": reason, "returns": returns.value})
+        return effects
+
+    def snooze(self, actor: str, now: datetime) -> Effects:
+        participant = self._require_participant(actor)
+        s = self.settings
+        effects = Effects()
+        participant.snoozed_until = now + s.snooze_duration
+        pending = False
+        for chore in self.state.chores.values():
+            if chore.nag.last_recipient == actor and not chore.nag.last_acted:
+                chore.nag.last_acted = True
+                effects.clear.append(Nag(chore.id, actor))
+                pending = True
+        if pending:
+            ini = self.state.scores.initiative
+            ini[actor] = round(ini.get(actor, 0) - s.snooze_penalty, 2)
+        return effects
+
+    def make_due(self, chore_id: str, now: datetime) -> Effects:
+        """Schedule the chore to become due now (the transition happens in tick)."""
+        chore = self._chore(chore_id)
+        if chore.status == "due":
+            return Effects()
+        chore.impossible = None
+        chore.status = "not_due"
+        chore.due_at = now
+        return Effects()
