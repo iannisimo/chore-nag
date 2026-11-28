@@ -1,0 +1,228 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "chore-nag",
+        "description": "Set up chore-nag. Add housemates afterwards from the integration options."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "chore-nag is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "chore-nag options",
+        "menu_options": {
+          "settings": "Settings",
+          "add_participant": "Add housemate",
+          "remove_participant": "Remove housemate"
+        }
+      },
+      "settings": {
+        "title": "Settings",
+        "data": {
+          "nag_min": "Shortest delay between nags",
+          "nag_max": "Longest delay between nags",
+          "min_gap": "Minimum gap between nags to the same person",
+          "photo_bonus": "Photo bonus (fraction of the chore's points)",
+          "skip_penalty": "Initiative lost per skipped nag",
+          "snooze_penalty": "Initiative lost per snooze",
+          "snooze_minutes": "Snooze duration",
+          "skips_in_feed": "Show skips in the main feed",
+          "availability_options": "Availability options"
+        }
+      },
+      "add_participant": {
+        "title": "Add housemate",
+        "data": {
+          "person": "Person",
+          "notify_service": "Companion app notify service",
+          "quiet_start": "Quiet hours start",
+          "quiet_end": "Quiet hours end"
+        }
+      },
+      "remove_participant": {
+        "title": "Remove housemate",
+        "data": {
+          "person": "Person"
+        }
+      }
+    },
+    "error": {
+      "no_user": "This person is not linked to a Home Assistant user.",
+      "duplicate": "This person is already a housemate.",
+      "quiet_pair": "Set both quiet hours start and end, or neither.",
+      "need_available": "The options must include \"available\".",
+      "nag_range": "The longest delay must not be shorter than the shortest delay."
+    },
+    "abort": {
+      "no_participants": "There are no housemates to remove."
+    }
+  },
+  "services": {
+    "create_chore": {
+      "name": "Create chore",
+      "description": "Create a chore.",
+      "fields": {
+        "name": {
+          "name": "Name",
+          "description": "Name of the chore."
+        },
+        "points": {
+          "name": "Points",
+          "description": "Points earned by doing the chore."
+        },
+        "area": {
+          "name": "Area",
+          "description": "Optional area of the house."
+        },
+        "schedule_type": {
+          "name": "Schedule type",
+          "description": "recurring (every N days) or triggered (after another chore or an event)."
+        },
+        "interval_days": {
+          "name": "Interval",
+          "description": "Recurring: days after the last completion until it is due again."
+        },
+        "delay_hours": {
+          "name": "Delay",
+          "description": "Triggered: hours after the parent is completed (or make_due is called)."
+        },
+        "parent_id": {
+          "name": "Parent chore",
+          "description": "Triggered: id of the chore whose completion triggers this one. Empty for event-only."
+        },
+        "nag_window": {
+          "name": "Nag window",
+          "description": "When nagging is allowed: weekdays (0=Mon), start and end as HH:MM local time."
+        },
+        "participant": {
+          "name": "Participant",
+          "description": "Act as this person instead of the calling user."
+        }
+      }
+    },
+    "update_chore": {
+      "name": "Update chore",
+      "description": "Change fields of a chore. Only the fields given are changed; null clears area, parent and nag window.",
+      "fields": {
+        "chore_id": {
+          "name": "Chore",
+          "description": "Id of the chore."
+        },
+        "name": {
+          "name": "Name",
+          "description": "Name of the chore."
+        },
+        "points": {
+          "name": "Points",
+          "description": "Points earned by doing the chore."
+        },
+        "area": {
+          "name": "Area",
+          "description": "Optional area of the house."
+        },
+        "schedule_type": {
+          "name": "Schedule type",
+          "description": "recurring (every N days) or triggered (after another chore or an event)."
+        },
+        "interval_days": {
+          "name": "Interval",
+          "description": "Recurring: days after the last completion until it is due again."
+        },
+        "delay_hours": {
+          "name": "Delay",
+          "description": "Triggered: hours after the parent is completed (or make_due is called)."
+        },
+        "parent_id": {
+          "name": "Parent chore",
+          "description": "Triggered: id of the chore whose completion triggers this one. Empty for event-only."
+        },
+        "nag_window": {
+          "name": "Nag window",
+          "description": "When nagging is allowed: weekdays (0=Mon), start and end as HH:MM local time."
+        },
+        "participant": {
+          "name": "Participant",
+          "description": "Act as this person instead of the calling user."
+        }
+      }
+    },
+    "delete_chore": {
+      "name": "Delete chore",
+      "description": "Delete a chore.",
+      "fields": {
+        "chore_id": {
+          "name": "Chore",
+          "description": "Id of the chore."
+        },
+        "participant": {
+          "name": "Participant",
+          "description": "Act as this person instead of the calling user."
+        }
+      }
+    },
+    "complete": {
+      "name": "Complete chore",
+      "description": "Mark a chore as done, crediting the calling user.",
+      "fields": {
+        "chore_id": {
+          "name": "Chore",
+          "description": "Id of the chore."
+        },
+        "photo_id": {
+          "name": "Photo",
+          "description": "Photo id returned by the chore-nag photo upload."
+        },
+        "participant": {
+          "name": "Participant",
+          "description": "Act as this person instead of the calling user."
+        }
+      }
+    },
+    "mark_impossible": {
+      "name": "Mark impossible",
+      "description": "Pause a due chore until it comes back.",
+      "fields": {
+        "chore_id": {
+          "name": "Chore",
+          "description": "Id of the chore."
+        },
+        "return_after": {
+          "name": "Return after",
+          "description": "When the chore comes back: 1d, 3d, 1w or after_parent."
+        },
+        "reason": {
+          "name": "Reason",
+          "description": "Optional one-line reason."
+        },
+        "participant": {
+          "name": "Participant",
+          "description": "Act as this person instead of the calling user."
+        }
+      }
+    },
+    "snooze": {
+      "name": "Snooze",
+      "description": "Pause nags to the calling user for a while.",
+      "fields": {
+        "participant": {
+          "name": "Participant",
+          "description": "Act as this person instead of the calling user."
+        }
+      }
+    },
+    "make_due": {
+      "name": "Make due",
+      "description": "Make a chore due now (e.g. from an automation).",
+      "fields": {
+        "chore_id": {
+          "name": "Chore",
+          "description": "Id of the chore."
+        }
+      }
+    }
+  }
+}
