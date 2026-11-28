@@ -17,6 +17,7 @@ from homeassistant.util.hass_dict import HassKey
 from .const import DOMAIN, PANEL_URL, STATIC_URL
 from .coordinator import ChoreNagCoordinator, noop
 from .photos import PhotoUploadView, PhotoView
+from .debug import async_register_debug, async_register_debug_services, async_remove_debug_services
 from .services import async_register_services, async_remove_services
 from .websocket import async_register_websocket
 
@@ -36,6 +37,7 @@ type ChoreNagConfigEntry = ConfigEntry[ChoreNagCoordinator]
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Register things that live for the whole HA run: websocket commands, views, static files."""
     async_register_websocket(hass)
+    async_register_debug(hass)
     await _async_register_http(hass)
     return True
 
@@ -58,6 +60,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChoreNagConfigEntry) -> 
     await coordinator.async_setup()
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     async_register_services(hass)
+    async_register_debug_services(hass)
 
     await async_register_panel(
         hass,
@@ -80,6 +83,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ChoreNagConfigEntry) ->
         return False
     await entry.runtime_data.async_unload()
     async_remove_services(hass)
+    async_remove_debug_services(hass)
     frontend.async_remove_panel(hass, PANEL_URL, warn_if_unknown=False)
     frontend.remove_extra_js_url(hass, CARD_MODULE)
     return True

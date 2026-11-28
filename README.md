@@ -62,6 +62,19 @@ automation:
 - **Services:** `chore_nag.create_chore`, `update_chore`, `delete_chore`, `complete`, `mark_impossible`, `snooze`, `make_due`.
 - **Events:** `chore_nag_chore_due`, `chore_nag_nag_sent`, `chore_nag_chore_completed`, `chore_nag_title_awarded`.
 
+## Debug mode (temporary)
+
+Turn on **Debug mode** under the integration's **Configure → Settings** to get a **Debug** tab in the panel:
+
+- See who can be nagged right now, and why not.
+- See each chore's next nag time.
+- **Nag now**: sends a nag to a housemate you pick, ignoring presence and timing.
+- **Make due**: makes a chore due immediately.
+- **Undo completion**: reverses the latest completion of a chore.
+- **Run month rollover now**: awards this month's titles and resets the scores.
+
+These actions affect the game for real. Debug mode exists to validate a new install and will be removed later.
+
 ## Development
 
 The design is in [`docs/specs/`](docs/specs/) and the implementation plans are in [`docs/plans/`](docs/plans/).

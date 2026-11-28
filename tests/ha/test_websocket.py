@@ -68,7 +68,7 @@ async def test_state_matches_contract(hass, coordinator, hass_ws_client, hass_ad
     assert state["scores"] == {"month": "2026-11", "points": {}, "initiative": {}}
     assert state["hall_of_fame"] == []
     assert state["settings"] == {
-        "skips_in_feed": False, "photo_bonus": 0.2, "return_options": ["1d", "3d", "1w", "after_parent"],
+        "skips_in_feed": False, "debug": False, "photo_bonus": 0.2, "return_options": ["1d", "3d", "1w", "after_parent"],
     }
 
 

@@ -31,6 +31,7 @@
           "snooze_penalty": "Initiative lost per snooze",
           "snooze_minutes": "Snooze duration",
           "skips_in_feed": "Show skips in the main feed",
+          "debug": "Debug mode (adds debug actions to the panel; actions affect the game for real)",
           "availability_options": "Availability options"
         }
       },
@@ -223,6 +224,34 @@
           "description": "Id of the chore."
         }
       }
+    },
+    "debug_nag_now": {
+      "name": "Debug: nag now",
+      "description": "Debug mode only. Nag a housemate about a chore right now, ignoring presence and timing. Counts as a real nag.",
+      "fields": {
+        "chore_id": {
+          "name": "Chore",
+          "description": "Id of the chore."
+        },
+        "participant": {
+          "name": "Housemate",
+          "description": "Person to nag."
+        }
+      }
+    },
+    "debug_undo_completion": {
+      "name": "Debug: undo completion",
+      "description": "Debug mode only. Revert the most recent completion of a chore recorded while debug mode was on.",
+      "fields": {
+        "chore_id": {
+          "name": "Chore",
+          "description": "Id of the chore."
+        }
+      }
+    },
+    "debug_rollover": {
+      "name": "Debug: month rollover now",
+      "description": "Debug mode only. Award this month's titles now and reset the scores."
     }
   }
 }

@@ -30,6 +30,7 @@ CONF_SNOOZE_PENALTY: Final = "snooze_penalty"
 CONF_SNOOZE_MINUTES: Final = "snooze_minutes"
 CONF_SKIPS_IN_FEED: Final = "skips_in_feed"
 CONF_AVAILABILITY_OPTIONS: Final = "availability_options"
+CONF_DEBUG: Final = "debug"  # temporary debug mode
 
 AVAILABLE: Final = "available"
 DEFAULT_AVAILABILITY_OPTIONS: Final = [AVAILABLE, "busy", "wfh", "sleeping", "guests"]
@@ -46,6 +47,7 @@ DEFAULT_OPTIONS: Final[dict[str, Any]] = {
     CONF_SNOOZE_MINUTES: 30,
     CONF_SKIPS_IN_FEED: False,
     CONF_AVAILABILITY_OPTIONS: list(DEFAULT_AVAILABILITY_OPTIONS),
+    CONF_DEBUG: False,
 }
 
 SETTINGS_KEYS: Final = tuple(k for k in DEFAULT_OPTIONS if k != CONF_PARTICIPANTS)

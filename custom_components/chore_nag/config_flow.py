@@ -25,6 +25,7 @@ from .const import (
     CONF_QUIET_START,
     CONF_SKIP_PENALTY,
     CONF_SKIPS_IN_FEED,
+    CONF_DEBUG,
     CONF_SNOOZE_MINUTES,
     CONF_SNOOZE_PENALTY,
     DEFAULT_OPTIONS,
@@ -91,6 +92,7 @@ class ChoreNagOptionsFlow(OptionsFlow):
             for key in _FLOATS:
                 values[key] = float(values[key])
             values[CONF_SKIPS_IN_FEED] = bool(values.get(CONF_SKIPS_IN_FEED, False))
+            values[CONF_DEBUG] = bool(values.get(CONF_DEBUG, False))
             avail = [str(v).strip() for v in values.get(CONF_AVAILABILITY_OPTIONS, []) if str(v).strip()]
             values[CONF_AVAILABILITY_OPTIONS] = list(dict.fromkeys(avail))
             if AVAILABLE not in values[CONF_AVAILABILITY_OPTIONS]:
@@ -112,6 +114,7 @@ class ChoreNagOptionsFlow(OptionsFlow):
                 vol.Required(CONF_SNOOZE_PENALTY, default=options[CONF_SNOOZE_PENALTY]): _number(0, 100, 0.1),
                 vol.Required(CONF_SNOOZE_MINUTES, default=options[CONF_SNOOZE_MINUTES]): _minutes(1),
                 vol.Required(CONF_SKIPS_IN_FEED, default=options[CONF_SKIPS_IN_FEED]): selector.BooleanSelector(),
+                vol.Required(CONF_DEBUG, default=options[CONF_DEBUG]): selector.BooleanSelector(),
                 vol.Required(
                     CONF_AVAILABILITY_OPTIONS, default=options[CONF_AVAILABILITY_OPTIONS]
                 ): selector.SelectSelector(

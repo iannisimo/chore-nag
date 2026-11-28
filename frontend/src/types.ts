@@ -36,7 +36,7 @@ export type State = {
   chores: Chore[];
   scores: Scores;
   hall_of_fame: HallOfFameEntry[];
-  settings: { skips_in_feed: boolean; photo_bonus: number; return_options: ReturnAfter[] };
+  settings: { skips_in_feed: boolean; photo_bonus: number; return_options: ReturnAfter[]; debug?: boolean };
 };
 
 // Service payloads (contract "Mutations").
@@ -70,3 +70,20 @@ export interface HomeAssistant {
   user?: { id: string; name: string };
   language?: string;
 }
+
+// --- debug mode (temporary) ---
+export type DebugInfo = {
+  now: string;
+  next_wakeup: string;
+  participants: { id: string; name: string; eligible: boolean; reasons: string[]; last_nagged_at: string | null }[];
+  chores: {
+    id: string;
+    name: string;
+    status: Chore["status"];
+    due_at: string | null;
+    next_nag_at: string | null;
+    last_recipient: string | null;
+    last_acted: boolean;
+  }[];
+  undoable: string[];
+};

@@ -18,6 +18,7 @@ EXPECTED_DEFAULTS = {
     "snooze_penalty": 0.5,
     "snooze_minutes": 30,
     "skips_in_feed": False,
+    "debug": False,
     "availability_options": ["available", "busy", "wfh", "sleeping", "guests"],
 }
 

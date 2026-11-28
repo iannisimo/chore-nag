@@ -49,6 +49,7 @@ from .core import (
     state_from_dict,
     state_to_dict,
 )
+from .debug import attach_debug
 from .photos import async_cleanup_photos
 from .notify_bridge import EVENT_NOTIFICATION_ACTION, announce_payload, clear_payload, nag_payload, parse_action
 
@@ -145,6 +146,7 @@ class ChoreNagCoordinator:
         state = state_from_dict(data) if data else new_state(month_key(now, tz))
         self.house = House(state, settings_from_options(self.options), tz, random.Random())
         self.house.set_participants(self._participants())
+        attach_debug(self)
         if pids := self.participant_ids():
             self._unsubs.append(async_track_state_change_event(self.hass, pids, self._on_person_changed))
         self._unsubs.append(self.hass.bus.async_listen(EVENT_NOTIFICATION_ACTION, self._on_notification_action))

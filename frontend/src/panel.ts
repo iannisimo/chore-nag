@@ -6,13 +6,14 @@ import "./components/feed-view";
 import "./components/hall-of-fame";
 import "./components/leaderboard";
 import "./components/skips-view";
+import "./components/debug-view"; // debug mode (temporary)
 import { choreById } from "./chores";
 import { define, haAlert } from "./ha";
 import { ChoreNagStore } from "./store";
 import { sharedStyles } from "./styles";
 import type { HomeAssistant } from "./types";
 
-type Tab = "due" | "feed" | "leaderboard" | "chores" | "hall-of-fame" | "skips";
+type Tab = "due" | "feed" | "leaderboard" | "chores" | "hall-of-fame" | "skips" | "debug";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "due", label: "Due" },
@@ -21,6 +22,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "chores", label: "Chores" },
   { id: "hall-of-fame", label: "Hall of fame" },
   { id: "skips", label: "Skips" },
+  { id: "debug", label: "Debug" }, // debug mode (temporary)
 ];
 
 export const NOT_PARTICIPANT =
@@ -203,8 +205,10 @@ export class ChoreNagPanel extends LitElement {
   }
 
   private visibleTabs() {
-    const skipsInFeed = this.store?.state?.settings.skips_in_feed ?? false;
-    return TABS.filter((t) => t.id !== "skips" || !skipsInFeed);
+    const settings = this.store?.state?.settings;
+    const skipsInFeed = settings?.skips_in_feed ?? false;
+    const debug = settings?.debug ?? false;
+    return TABS.filter((t) => (t.id !== "skips" || !skipsInFeed) && (t.id !== "debug" || debug));
   }
 
   private selectTab(tab: Tab) {
@@ -244,6 +248,8 @@ export class ChoreNagPanel extends LitElement {
         return html`<chore-nag-feed-view .store=${store} .now=${this._now}></chore-nag-feed-view>`;
       case "skips":
         return html`<chore-nag-skips-view .store=${store} .now=${this._now}></chore-nag-skips-view>`;
+      case "debug":
+        return html`<chore-nag-debug-view .store=${store} .now=${this._now}></chore-nag-debug-view>`;
       case "leaderboard":
         return html`<chore-nag-leaderboard .store=${store}></chore-nag-leaderboard>`;
       case "chores":

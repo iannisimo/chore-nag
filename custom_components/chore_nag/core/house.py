@@ -451,24 +451,7 @@ class House:
                 nag.next_nag_at = min(participants[pid].last_nagged_at for pid in eligible) + s.min_gap
                 continue
 
-            recipient = self.rng.choice(sorted(candidates))
-            last = nag.last_recipient
-            if last is not None and last in participants and not nag.last_acted:
-                ini = self.state.scores.initiative
-                ini[last] = round(ini.get(last, 0) - s.skip_penalty, 2)
-                self.state.skips.append(SkipEntry(at=now, participant=last, chore_id=chore.id, chore_name=chore.name))
-                if last != recipient:
-                    effects.clear.append(Nag(chore.id, last))
-
-            nag.last_recipient = recipient
-            nag.last_sent_at = now
-            nag.last_acted = False
-            nag.nagged_since_due.add(recipient)
-            participants[recipient].last_nagged_at = now
-            effects.notify.append(Nag(chore.id, recipient))
-            effects.events.append((EVENT_NAG_SENT, {"chore_id": chore.id, "participant": recipient}))
-            overdue = now - chore.due_at if chore.due_at is not None else timedelta(0)
-            nag.next_nag_at = now + nag_delay(overdue, s, self.rng)
+            self._send_nag(chore, self.rng.choice(sorted(candidates)), now, effects)
 
         # 4. Schedule due chores that were waiting for someone eligible.
         if eligible:
@@ -477,6 +460,29 @@ class House:
                     self._schedule_nag(chore, now)
 
         return effects
+
+    def _send_nag(self, chore: Chore, recipient: str, now: datetime, effects: Effects) -> None:
+        """Nag `recipient` about a due chore: count a skip for an unacted previous nag, schedule the next."""
+        s = self.settings
+        participants = self.state.participants
+        nag = chore.nag
+        last = nag.last_recipient
+        if last is not None and last in participants and not nag.last_acted:
+            ini = self.state.scores.initiative
+            ini[last] = round(ini.get(last, 0) - s.skip_penalty, 2)
+            self.state.skips.append(SkipEntry(at=now, participant=last, chore_id=chore.id, chore_name=chore.name))
+            if last != recipient:
+                effects.clear.append(Nag(chore.id, last))
+
+        nag.last_recipient = recipient
+        nag.last_sent_at = now
+        nag.last_acted = False
+        nag.nagged_since_due.add(recipient)
+        participants[recipient].last_nagged_at = now
+        effects.notify.append(Nag(chore.id, recipient))
+        effects.events.append((EVENT_NAG_SENT, {"chore_id": chore.id, "participant": recipient}))
+        overdue = now - chore.due_at if chore.due_at is not None else timedelta(0)
+        nag.next_nag_at = now + nag_delay(overdue, s, self.rng)
 
     def next_wakeup(self, now: datetime) -> datetime:
         """Earliest moment at which tick may have something to do."""
@@ -500,12 +506,15 @@ class House:
 
     def rollover_if_needed(self, now: datetime) -> Effects:
         """At most once per call: award titles for the stored month, reset scores, prune logs."""
-        effects = Effects()
         current = month_key(now, self.tz)
-        scores = self.state.scores
-        if current == scores.month:
-            return effects
+        if current == self.state.scores.month:
+            return Effects()
+        return self._rollover(now, current)
 
+    def _rollover(self, now: datetime, new_month: str) -> Effects:
+        """Award titles for the stored month, start `new_month` with empty scores, prune logs."""
+        effects = Effects()
+        scores = self.state.scores
         month = scores.month
         awards: list[tuple[str, dict[str, float]]] = []
         if scores.points and max(scores.points.values()) > 0:
@@ -521,7 +530,7 @@ class House:
             effects.events.append((EVENT_TITLE_AWARDED, {"month": month, "title": title, "winners": winners}))
             effects.announce.append(self._announcement(month, title, winners, best))
 
-        self.state.scores = Scores(month=current, points={}, initiative={})
+        self.state.scores = Scores(month=new_month, points={}, initiative={})
         cutoff = now - self.settings.retention
         self.state.feed = [e for e in self.state.feed if e.at >= cutoff]
         self.state.skips = [e for e in self.state.skips if e.at >= cutoff]

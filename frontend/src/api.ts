@@ -1,5 +1,5 @@
 // Typed calls over the chore-nag contract. This is the only module that talks to the backend.
-import type { ChoreData, FeedEntry, HomeAssistant, ReturnAfter, State } from "./types";
+import type { ChoreData, DebugInfo, FeedEntry, HomeAssistant, ReturnAfter, State } from "./types";
 
 const DOMAIN = "chore_nag";
 const PHOTO_URL = "/api/chore_nag/photo";
@@ -79,6 +79,10 @@ export function markImpossible(
   return call(hass, "mark_impossible", data);
 }
 
+export function makeDue(hass: HomeAssistant, choreId: string): Promise<void> {
+  return call(hass, "make_due", { chore_id: choreId });
+}
+
 export function snooze(hass: HomeAssistant): Promise<void> {
   return call(hass, "snooze", {});
 }
@@ -108,4 +112,21 @@ export function errorMessage(err: unknown): string {
   }
   if (typeof err === "string") return err;
   return "Something went wrong.";
+}
+
+// --- debug mode (temporary) ---
+export function debugInfo(hass: HomeAssistant): Promise<DebugInfo> {
+  return hass.callWS<DebugInfo>({ type: "chore_nag/debug_info" });
+}
+
+export function debugNagNow(hass: HomeAssistant, choreId: string, participant: string): Promise<void> {
+  return call(hass, "debug_nag_now", { chore_id: choreId, participant });
+}
+
+export function debugUndoCompletion(hass: HomeAssistant, choreId: string): Promise<void> {
+  return call(hass, "debug_undo_completion", { chore_id: choreId });
+}
+
+export function debugRollover(hass: HomeAssistant): Promise<void> {
+  return call(hass, "debug_rollover", {});
 }

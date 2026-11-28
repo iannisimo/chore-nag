@@ -161,3 +161,25 @@ make_due:
       required: true
       selector:
         text:
+
+# --- debug mode (temporary) ---
+debug_nag_now:
+  fields:
+    chore_id:
+      required: true
+      selector:
+        text:
+    participant:
+      required: true
+      selector:
+        entity:
+          domain: person
+
+debug_undo_completion:
+  fields:
+    chore_id:
+      required: true
+      selector:
+        text:
+
+debug_rollover:

@@ -12,7 +12,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.util import dt as dt_util
 
-from .const import CONF_SKIPS_IN_FEED, DOMAIN, SIGNAL_CHANGED
+from .const import CONF_DEBUG, CONF_SKIPS_IN_FEED, DOMAIN, SIGNAL_CHANGED
 from .coordinator import ChoreNagCoordinator
 from .core import Chore, FeedEntry, Recurring, ReturnAfter, SkipEntry, early_fraction
 from .core.serialize import window_to_dict
@@ -100,6 +100,7 @@ def state_view(coordinator: ChoreNagCoordinator, user_id: str | None) -> dict[st
         ],
         "settings": {
             "skips_in_feed": bool(coordinator.options[CONF_SKIPS_IN_FEED]),
+            "debug": bool(coordinator.options[CONF_DEBUG]),
             "photo_bonus": house.settings.photo_bonus,
             "return_options": [r.value for r in ReturnAfter],
         },

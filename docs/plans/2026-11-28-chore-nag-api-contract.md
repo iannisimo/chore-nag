@@ -82,3 +82,13 @@ Errors surface as HA `ServiceValidationError` with a human-readable message.
 - Deep link `/chore-nag?chore=<id>` opens that chore's actions (used by the notification "Open" button).
 - Lovelace card `custom:chore-nag-card`, module `/chore_nag_static/chore-nag-card.js` (auto-loaded by the integration).
 - Built bundles live in `custom_components/chore_nag/frontend/dist/` and are committed.
+
+## Debug mode (temporary)
+
+Enabled by the `debug` option (integration settings). `State.settings.debug: boolean`.
+
+- WS `chore_nag/debug_info` → `{ now, next_wakeup, participants: [{id, name, eligible, reasons: string[], last_nagged_at}], chores: [{id, name, status, due_at, next_nag_at, last_recipient, last_acted}], undoable: string[] }`; error code `debug_off` when disabled.
+- Services (refused with "Debug mode is off" when disabled), all with real game effects:
+  - `debug_nag_now`: `chore_id`, `participant` — nag now, ignoring presence/availability/quiet hours/windows/gap; makes the chore due if needed; an unacted previous nag counts as a skip.
+  - `debug_undo_completion`: `chore_id` — revert the latest completion recorded while debug was on (in memory; lost on restart or entry reload).
+  - `debug_rollover` — award the current month's titles now and reset scores.
