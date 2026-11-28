@@ -28,11 +28,19 @@ export async function getSkips(hass: HomeAssistant, opts?: PageOpts): Promise<Fe
 }
 
 export async function subscribe(hass: HomeAssistant, onChange: () => void): Promise<() => void> {
-  const unsub = await hass.connection.subscribeMessage<{ event: string }>(() => onChange(), {
-    type: "chore_nag/subscribe",
-  });
+  // resubscribe: false — the store re-subscribes itself on the connection "ready" event,
+  // so the websocket library must not also do it (that would double the subscriptions).
+  const unsub = await hass.connection.subscribeMessage<{ event: string }>(
+    () => onChange(),
+    { type: "chore_nag/subscribe" },
+    { resubscribe: false },
+  );
   return () => {
-    void unsub();
+    try {
+      Promise.resolve(unsub()).catch(() => undefined);
+    } catch {
+      // The old connection may already be gone.
+    }
   };
 }
 

@@ -53,7 +53,11 @@ export type ChoreData = {
 
 // The subset of Home Assistant's frontend `hass` object we rely on.
 export interface HassConnection {
-  subscribeMessage<T>(callback: (msg: T) => void, msg: Record<string, unknown>): Promise<() => void | Promise<void>>;
+  subscribeMessage<T>(
+    callback: (msg: T) => void,
+    msg: Record<string, unknown>,
+    options?: { resubscribe?: boolean },
+  ): Promise<() => void | Promise<void>>;
   addEventListener(event: string, cb: (...args: unknown[]) => void): void;
   removeEventListener(event: string, cb: (...args: unknown[]) => void): void;
 }
