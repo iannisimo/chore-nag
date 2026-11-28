@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 
 from .coordinator import ChoreNagCoordinator, noop
+
+PLATFORMS = [Platform.SELECT, Platform.SENSOR, Platform.TODO]
 
 type ChoreNagConfigEntry = ConfigEntry[ChoreNagCoordinator]
 
@@ -15,12 +18,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChoreNagConfigEntry) -> 
     coordinator = ChoreNagCoordinator(hass, entry)
     entry.runtime_data = coordinator
     await coordinator.async_setup()
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
     return True
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ChoreNagConfigEntry) -> bool:
     """Unload a config entry."""
+    if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
+        return False
     await entry.runtime_data.async_unload()
     return True
 
