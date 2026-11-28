@@ -1,0 +1,64 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "chore-nag",
+        "description": "Set up chore-nag. Add housemates afterwards from the integration options."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "chore-nag is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "chore-nag options",
+        "menu_options": {
+          "settings": "Settings",
+          "add_participant": "Add housemate",
+          "remove_participant": "Remove housemate"
+        }
+      },
+      "settings": {
+        "title": "Settings",
+        "data": {
+          "nag_min": "Shortest delay between nags",
+          "nag_max": "Longest delay between nags",
+          "min_gap": "Minimum gap between nags to the same person",
+          "photo_bonus": "Photo bonus (fraction of the chore's points)",
+          "skip_penalty": "Initiative lost per skipped nag",
+          "snooze_penalty": "Initiative lost per snooze",
+          "snooze_minutes": "Snooze duration",
+          "skips_in_feed": "Show skips in the main feed",
+          "availability_options": "Availability options"
+        }
+      },
+      "add_participant": {
+        "title": "Add housemate",
+        "data": {
+          "person": "Person",
+          "notify_service": "Companion app notify service",
+          "quiet_start": "Quiet hours start",
+          "quiet_end": "Quiet hours end"
+        }
+      },
+      "remove_participant": {
+        "title": "Remove housemate",
+        "data": {
+          "person": "Person"
+        }
+      }
+    },
+    "error": {
+      "no_user": "This person is not linked to a Home Assistant user.",
+      "duplicate": "This person is already a housemate.",
+      "quiet_pair": "Set both quiet hours start and end, or neither.",
+      "need_available": "The options must include \"available\".",
+      "nag_range": "The longest delay must not be shorter than the shortest delay."
+    },
+    "abort": {
+      "no_participants": "There are no housemates to remove."
+    }
+  }
+}

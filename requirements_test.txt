@@ -1,0 +1,12 @@
+pytest-homeassistant-custom-component
+# Python packages needed to set up the integration's HA dependencies
+# (frontend, mobile_app and what it imports) in tests. Versions follow HA's manifests.
+home-assistant-frontend
+PyTurboJPEG
+gazetteer-matcher
+hassil
+home-assistant-intents
+mutagen
+ha-ffmpeg
+pymicro-vad
+pyspeex-noise
