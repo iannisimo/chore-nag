@@ -42,11 +42,13 @@ describe("chore-nag-card", () => {
     expect(deepText(el2)).toContain("5 more due");
   });
 
-  it("Done calls complete", async () => {
+  it("Open on a due chore deep-links to its actions in the panel, without completing", async () => {
     const { el, hass } = await mount();
-    click(deepQuery(el, '[data-action="done"][data-id="bathroom"]'));
-    await settle(el);
-    expect(hass.serviceCalls).toEqual([{ domain: "chore_nag", service: "complete", data: { chore_id: "bathroom" } }]);
+    expect(deepQueryAll(el, '[data-action="done"]')).toHaveLength(0);
+    click(deepQuery(el, '[data-action="open-chore"][data-id="bathroom"]'));
+    expect(location.pathname + location.search).toBe("/chore-nag?chore=bathroom");
+    expect(hass.serviceCalls).toEqual([]);
+    history.replaceState(null, "", "/");
   });
 
   it("title defaults to Chores and can be overridden", async () => {
@@ -80,7 +82,7 @@ describe("chore-nag-card", () => {
   it("empty due sentence and read-only for non-participants", async () => {
     const st = makeState({ me: null });
     const { el } = await mount({}, st);
-    expect(deepQueryAll(el, '[data-action="done"]')).toHaveLength(0);
+    expect(deepQueryAll(el, '[data-action="open-chore"]')).toHaveLength(0);
     document.body.innerHTML = "";
     const st2 = makeState();
     st2.chores = [];

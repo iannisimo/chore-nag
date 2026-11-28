@@ -1,5 +1,4 @@
 import { LitElement, html, nothing, type TemplateResult } from "lit";
-import * as api from "../api";
 import {
   comingUp,
   currentPoints,
@@ -21,31 +20,22 @@ export class ChoreNagDueList extends LitElement {
     store: { attribute: false },
     now: { attribute: false },
     readOnly: { type: Boolean },
-    _busy: { state: true },
   };
   static styles = sharedStyles;
 
   declare store: ChoreNagStore;
   declare now: Date;
   declare readOnly: boolean;
-  declare _busy: string | null;
 
   constructor() {
     super();
     this.now = new Date();
     this.readOnly = false;
-    this._busy = null;
   }
 
   private open(id: string) {
     if (this.readOnly) return;
     this.dispatchEvent(new CustomEvent("open-chore", { detail: { id }, bubbles: true, composed: true }));
-  }
-
-  private async done(id: string) {
-    this._busy = id;
-    await this.store.run(() => api.complete(this.store.hass, id));
-    this._busy = null;
   }
 
   private row(c: Chore, secondary: string, trailing: TemplateResult | typeof nothing, attr: string) {
@@ -93,11 +83,10 @@ export class ChoreNagDueList extends LitElement {
                 html`<span class="meta">${formatPoints(c.points)} pts</span>
                   ${ro
                     ? nothing
-                    : haButton("Done", () => this.done(c.id), {
-                        action: "done",
+                    : haButton("Open", () => this.open(c.id), {
+                        action: "open",
                         id: c.id,
-                        disabled: this._busy === c.id,
-                        label: `Done: ${c.name}`,
+                        label: `Open: ${c.name}`,
                       })}`,
                 "due",
               ),
@@ -111,13 +100,14 @@ export class ChoreNagDueList extends LitElement {
               this.row(
                 c,
                 subline(c.area, upcomingLabel(state, c, this.now)),
-                ro
-                  ? html`<span class="meta">${formatPoints(c.points)} pts</span>`
-                  : haButton(`Done early (+${formatPoints(currentPoints(c))} pts)`, () => this.done(c.id), {
-                      action: "done-early",
-                      id: c.id,
-                      disabled: this._busy === c.id,
-                    }),
+                html`<span class="meta">${ro ? formatPoints(c.points) : `+${formatPoints(currentPoints(c))}`} pts</span>
+                  ${ro
+                    ? nothing
+                    : haButton("Open", () => this.open(c.id), {
+                        action: "open",
+                        id: c.id,
+                        label: `Open: ${c.name}`,
+                      })}`,
                 "upcoming",
               ),
             )}

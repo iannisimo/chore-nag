@@ -176,10 +176,8 @@ export class ChoreNagActionsDialog extends LitElement {
     }
   }
 
-  private async completeOther(id: string) {
-    this._busy = id;
-    await this.store.run(() => api.complete(this.store.hass, id));
-    this._busy = null;
+  private openOther(id: string) {
+    this.dispatchEvent(new CustomEvent("open-chore", { detail: { id }, bubbles: true, composed: true }));
   }
 
   private async confirmImpossible(chore: Chore) {
@@ -292,11 +290,10 @@ export class ChoreNagActionsDialog extends LitElement {
                   <div class="line1">${c.name}</div>
                   <div class="line2">${subline(c.area, dueLabel(c, this.now), `${formatPoints(c.points)} pts`)}</div>
                 </div>
-                ${haButton("Done", () => this.completeOther(c.id), {
-                  action: "done",
+                ${haButton("Open", () => this.openOther(c.id), {
+                  action: "open",
                   id: c.id,
-                  disabled: this._busy === c.id,
-                  label: `Done: ${c.name}`,
+                  label: `Open: ${c.name}`,
                 })}
               </div>`,
             )}

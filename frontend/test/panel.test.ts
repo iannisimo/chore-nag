@@ -36,13 +36,14 @@ describe("chore-nag-panel: due list", () => {
     expect(deepText(el)).toContain("Coming up");
   });
 
-  it("Done calls chore_nag.complete with chore_id", async () => {
+  it("has no quick Done; Open shows the chore's actions without completing it", async () => {
     const { el, hass } = await mount();
-    click(deepQuery(el, '[data-action="done"][data-id="bathroom"]'));
+    expect(deepQueryAll(el, 'chore-nag-due-list [data-action="done"]')).toHaveLength(0);
+    click(deepQuery(el, '[data-action="open"][data-id="bathroom"]'));
     await settle(el);
-    expect(hass.serviceCalls).toEqual([
-      { domain: "chore_nag", service: "complete", data: { chore_id: "bathroom" } },
-    ]);
+    expect(deepQuery(el, "chore-nag-actions-dialog")?.getAttribute("data-open-id")).toBe("bathroom");
+    expect(byText(el, "[data-action]", "Done with photo (+20%)")).toBeTruthy();
+    expect(hass.serviceCalls).toEqual([]);
   });
 
   it("shows the empty sentence when nothing is due", async () => {
@@ -55,8 +56,9 @@ describe("chore-nag-panel: due list", () => {
 
   it("shows done-early points for coming-up chores", async () => {
     const { el } = await mount();
-    const b = deepQuery(el, '[data-action="done-early"][data-id="washing"]');
-    expect(b && deepText(b)).toBe("Done early (+2.5 pts)");
+    const row = deepQuery(el, '[data-chore-id="washing"]');
+    expect(row && deepText(row)).toContain("+2.5 pts");
+    expect(deepQuery(el, '[data-action="open"][data-id="washing"]')).toBeTruthy();
   });
 });
 
@@ -121,10 +123,13 @@ describe("chore-nag-panel: actions dialog", () => {
     expect(deepText(el)).toContain("Also due");
     const also = deepQueryAll(el, "[data-also-id]").map((r) => r.getAttribute("data-also-id"));
     expect(also).toEqual(["dishes"]);
-    click(deepQuery(el, '[data-also-id="dishes"] [data-action="done"]'));
+    click(deepQuery(el, '[data-also-id="dishes"] [data-action="open"]'));
+    await settle(el);
+    expect(hass.serviceCalls.map((c) => c.data.chore_id)).toEqual(["bathroom"]);
+    expect(deepQuery(el, "chore-nag-actions-dialog")?.getAttribute("data-open-id")).toBe("dishes");
+    click(deepQuery(el, '[data-action="dialog-done"]'));
     await settle(el);
     expect(hass.serviceCalls.map((c) => c.data.chore_id)).toEqual(["bathroom", "dishes"]);
-    expect(deepQueryAll(el, "[data-also-id]")).toHaveLength(0);
     expect(deepText(el)).toContain("Nothing else is due.");
   });
 
@@ -144,8 +149,7 @@ describe("chore-nag-panel: shell", () => {
     expect(deepText(el)).toContain(
       "You're not part of chore-nag. Ask a housemate to add you in the integration options.",
     );
-    expect(deepQueryAll(el, '[data-action="done"]')).toHaveLength(0);
-    expect(deepQueryAll(el, '[data-action="done-early"]')).toHaveLength(0);
+    expect(deepQueryAll(el, '[data-action="open"]')).toHaveLength(0);
     expect(dueIds(el)).toEqual(["bathroom", "dishes"]);
   });
 
@@ -156,7 +160,8 @@ describe("chore-nag-panel: shell", () => {
     };
     const { el } = await mount(undefined, hass);
     const before = hass.wsCalls.filter((c) => c.type === "chore_nag/state").length;
-    click(deepQuery(el, '[data-action="done"][data-id="bathroom"]'));
+    await openDialog(el, "bathroom");
+    click(deepQuery(el, '[data-action="dialog-done"]'));
     await settle(el);
     expect(deepText(deepQuery(el, "[data-error]")!)).toContain("This chore was deleted.");
     expect(hass.wsCalls.filter((c) => c.type === "chore_nag/state").length).toBe(before + 1);

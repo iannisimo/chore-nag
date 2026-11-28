@@ -301,6 +301,7 @@ export class ChoreNagPanel extends LitElement {
             .now=${this._now}
             .choreId=${this._dialogId}
             @dialog-closed=${() => (this._dialogId = null)}
+            @open-chore=${(e: CustomEvent<{ id: string }>) => (this._dialogId = e.detail.id)}
           ></chore-nag-actions-dialog>`
         : nothing}
     `;

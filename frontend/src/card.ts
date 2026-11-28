@@ -1,5 +1,4 @@
 import { LitElement, css, html, nothing } from "lit";
-import * as api from "./api";
 import { dueChores, dueLabel, subline } from "./chores";
 import { formatInitiative, formatPoints, leaderboard } from "./format";
 import { define, haAlert, haButton } from "./ha";
@@ -24,11 +23,10 @@ function leaders(state: State, key: "points" | "initiative") {
   return { names: rows.filter((r) => r.value === top.value).map((r) => r.name), value: top.value };
 }
 
-/** Lovelace card `custom:chore-nag-card`: due chores with Done, leaders, link to the panel. */
+/** Lovelace card `custom:chore-nag-card`: due chores with Open, leaders, link to the panel. */
 export class ChoreNagCard extends LitElement {
   static properties = {
     _config: { state: true },
-    _busy: { state: true },
   };
 
   static styles = [
@@ -59,7 +57,6 @@ export class ChoreNagCard extends LitElement {
   ];
 
   declare _config: CardConfig;
-  declare _busy: string | null;
 
   private store: ChoreNagStore | null = null;
   private _hass: HomeAssistant | null = null;
@@ -72,7 +69,6 @@ export class ChoreNagCard extends LitElement {
   constructor() {
     super();
     this._config = {};
-    this._busy = null;
   }
 
   setConfig(config: CardConfig): void {
@@ -111,13 +107,6 @@ export class ChoreNagCard extends LitElement {
   disconnectedCallback(): void {
     super.disconnectedCallback();
     this.store?.disconnect();
-  }
-
-  private async done(id: string) {
-    if (!this.store) return;
-    this._busy = id;
-    await this.store.run(() => api.complete(this.store!.hass, id));
-    this._busy = null;
   }
 
   render() {
@@ -160,11 +149,10 @@ export class ChoreNagCard extends LitElement {
                     </div>
                     ${readOnly
                       ? nothing
-                      : haButton("Done", () => this.done(c.id), {
-                          action: "done",
+                      : haButton("Open", () => navigate(`${PANEL_PATH}?chore=${encodeURIComponent(c.id)}`), {
+                          action: "open-chore",
                           id: c.id,
-                          disabled: this._busy === c.id,
-                          label: `Done: ${c.name}`,
+                          label: `Open: ${c.name}`,
                         })}
                   </div>`,
                 )}
