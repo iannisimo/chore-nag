@@ -19,6 +19,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import (
     AVAILABLE,
+    CONF_AVAILABILITY_OPTIONS,
     CONF_MIN_GAP,
     CONF_NAG_MAX,
     CONF_NAG_MIN,
@@ -48,6 +49,7 @@ from .core import (
     state_from_dict,
     state_to_dict,
 )
+from .photos import async_cleanup_photos
 from .notify_bridge import EVENT_NOTIFICATION_ACTION, announce_payload, clear_payload, nag_payload, parse_action
 
 _LOGGER = logging.getLogger(__name__)
@@ -129,6 +131,10 @@ class ChoreNagCoordinator:
         """Rebuild settings and participants from the entry options."""
         self.house.settings = settings_from_options(self.options)
         self.house.set_participants(self._participants())
+        allowed = set(self.options[CONF_AVAILABILITY_OPTIONS])
+        for pid, value in list(self._availability.items()):
+            if value not in allowed:
+                self._availability[pid] = AVAILABLE
 
     # --- lifecycle ------------------------------------------------------------------
 
@@ -143,6 +149,13 @@ class ChoreNagCoordinator:
             self._unsubs.append(async_track_state_change_event(self.hass, pids, self._on_person_changed))
         self._unsubs.append(self.hass.bus.async_listen(EVENT_NOTIFICATION_ACTION, self._on_notification_action))
         await self.async_run(noop)
+        await self._async_cleanup_photos()
+
+    async def _async_cleanup_photos(self) -> None:
+        try:
+            await async_cleanup_photos(self.hass, self.house.state.scores.month)
+        except OSError as err:
+            _LOGGER.warning("chore-nag photo cleanup failed: %s", err)
 
     async def async_unload(self) -> None:
         self._unloaded = True
@@ -163,10 +176,13 @@ class ChoreNagCoordinator:
         """Run a core op, tick, execute effects, save, reschedule and notify listeners."""
         async with self._lock:
             now = dt_util.utcnow()
+            month = self.house.state.scores.month
             result = op(self.house, now)
             effects = result if isinstance(result, Effects) else Effects()
             effects.merge(self.house.tick(now, self.present()))
             await self._async_execute(effects)
+            if self.house.state.scores.month != month:
+                await self._async_cleanup_photos()
             self.store.async_delay_save(self._data, SAVE_DELAY)
             self._reschedule(now)
         self._notify()
