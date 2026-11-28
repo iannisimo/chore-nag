@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build --mode panel && vite build --mode card",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
@@ -12,6 +12,7 @@
     "lit": "3.3.3"
   },
   "devDependencies": {
+    "@types/node": "22.20.7",
     "happy-dom": "20.14.6",
     "typescript": "5.9.3",
     "vite": "6.4.6",
