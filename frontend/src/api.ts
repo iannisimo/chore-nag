@@ -1,0 +1,103 @@
+// Typed calls over the chore-nag contract. This is the only module that talks to the backend.
+import type { ChoreData, FeedEntry, HomeAssistant, ReturnAfter, State } from "./types";
+
+const DOMAIN = "chore_nag";
+const PHOTO_URL = "/api/chore_nag/photo";
+
+export type PageOpts = { limit?: number; before?: string };
+
+function page(type: string, opts: PageOpts = {}): Record<string, unknown> {
+  const msg: Record<string, unknown> = { type };
+  if (opts.limit !== undefined) msg.limit = opts.limit;
+  if (opts.before !== undefined) msg.before = opts.before;
+  return msg;
+}
+
+export function getState(hass: HomeAssistant): Promise<State> {
+  return hass.callWS<State>({ type: "chore_nag/state" });
+}
+
+export async function getFeed(hass: HomeAssistant, opts?: PageOpts): Promise<FeedEntry[]> {
+  const r = await hass.callWS<{ entries: FeedEntry[] }>(page("chore_nag/feed", opts));
+  return r.entries;
+}
+
+export async function getSkips(hass: HomeAssistant, opts?: PageOpts): Promise<FeedEntry[]> {
+  const r = await hass.callWS<{ entries: FeedEntry[] }>(page("chore_nag/skips", opts));
+  return r.entries;
+}
+
+export async function subscribe(hass: HomeAssistant, onChange: () => void): Promise<() => void> {
+  const unsub = await hass.connection.subscribeMessage<{ event: string }>(() => onChange(), {
+    type: "chore_nag/subscribe",
+  });
+  return () => {
+    void unsub();
+  };
+}
+
+function call(hass: HomeAssistant, service: string, data: Record<string, unknown>): Promise<void> {
+  // The 5th argument (notifyOnError=false) stops HA's own error toast; we show errors inline.
+  const cs = hass.callService as (...args: unknown[]) => Promise<unknown>;
+  return cs.call(hass, DOMAIN, service, data, undefined, false).then(() => undefined);
+}
+
+export function createChore(hass: HomeAssistant, data: ChoreData): Promise<void> {
+  return call(hass, "create_chore", { ...data });
+}
+
+export function updateChore(hass: HomeAssistant, id: string, data: ChoreData): Promise<void> {
+  return call(hass, "update_chore", { chore_id: id, ...data });
+}
+
+export function deleteChore(hass: HomeAssistant, id: string): Promise<void> {
+  return call(hass, "delete_chore", { chore_id: id });
+}
+
+export function complete(hass: HomeAssistant, choreId: string, photoId?: string): Promise<void> {
+  const data: Record<string, unknown> = { chore_id: choreId };
+  if (photoId) data.photo_id = photoId;
+  return call(hass, "complete", data);
+}
+
+export function markImpossible(
+  hass: HomeAssistant,
+  choreId: string,
+  returnAfter: ReturnAfter,
+  reason?: string,
+): Promise<void> {
+  const data: Record<string, unknown> = { chore_id: choreId, return_after: returnAfter };
+  if (reason && reason.trim()) data.reason = reason.trim();
+  return call(hass, "mark_impossible", data);
+}
+
+export function snooze(hass: HomeAssistant): Promise<void> {
+  return call(hass, "snooze", {});
+}
+
+export async function uploadPhoto(hass: HomeAssistant, file: File): Promise<string> {
+  const body = new FormData();
+  body.append("file", file);
+  const res = await hass.fetchWithAuth(PHOTO_URL, { method: "POST", body });
+  if (!res.ok) {
+    if (res.status === 413) throw new Error("The photo is too large. The limit is 10 MB.");
+    if (res.status === 415) throw new Error("This photo format is not supported.");
+    throw new Error(`Photo upload failed (${res.status}).`);
+  }
+  const json = (await res.json()) as { photo_id: string };
+  return json.photo_id;
+}
+
+export async function signedPhotoUrl(hass: HomeAssistant, photoId: string): Promise<string> {
+  const r = await hass.callWS<{ path: string }>({ type: "auth/sign_path", path: `${PHOTO_URL}/${photoId}` });
+  return r.path;
+}
+
+/** Extract a human-readable message from whatever a WS/service call rejected with. */
+export function errorMessage(err: unknown): string {
+  if (err && typeof err === "object" && "message" in err && typeof (err as { message: unknown }).message === "string") {
+    return (err as { message: string }).message;
+  }
+  if (typeof err === "string") return err;
+  return "Something went wrong.";
+}

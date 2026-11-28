@@ -1,0 +1,68 @@
+// Contract types, verbatim from docs/plans/2026-11-28-chore-nag-api-contract.md.
+
+export type Participant = { id: string; name: string; user_id: string | null; home: boolean; availability: string };
+
+export type Schedule =
+  | { type: "recurring"; interval_days: number }
+  | { type: "triggered"; delay_hours: number; parent_id: string | null };
+
+export type NagWindow = { weekdays: number[]; start: string; end: string }; // 0=Mon, "HH:MM" local
+
+export type Chore = {
+  id: string; name: string; area: string | null; points: number;
+  schedule: Schedule; nag_window: NagWindow | null;
+  status: "not_due" | "due" | "impossible";
+  due_at: string | null; last_completed_at: string | null;
+  impossible: { by: string; at: string; reason: string | null; resume_at: string | null; after_parent: boolean } | null;
+  last_recipient: string | null;
+  early_fraction: number; // fraction of points a completion would earn right now
+};
+
+export type Scores = { month: string; points: Record<string, number>; initiative: Record<string, number> };
+export type HallOfFameEntry = { month: string; title: "hardest_worker" | "most_independent"; winners: string[]; score: number };
+
+export type FeedEntry = {
+  at: string;
+  kind: "chore_created" | "chore_updated" | "chore_deleted" | "chore_completed" | "chore_impossible" | "title_awarded" | "skip";
+  actor: string | null; chore_id: string | null; chore_name: string | null;
+  data: Record<string, unknown>; // chore_completed.data.photo_id may be set
+};
+
+export type ReturnAfter = "1d" | "3d" | "1w" | "after_parent";
+
+export type State = {
+  me: string | null; // participant id of the connected HA user, null if not a participant
+  participants: Participant[];
+  chores: Chore[];
+  scores: Scores;
+  hall_of_fame: HallOfFameEntry[];
+  settings: { skips_in_feed: boolean; photo_bonus: number; return_options: ReturnAfter[] };
+};
+
+// Service payloads (contract "Mutations").
+export type ChoreData = {
+  name?: string;
+  points?: number;
+  area?: string | null;
+  schedule_type?: "recurring" | "triggered";
+  interval_days?: number;
+  delay_hours?: number;
+  parent_id?: string | null;
+  nag_window?: NagWindow | null;
+};
+
+// The subset of Home Assistant's frontend `hass` object we rely on.
+export interface HassConnection {
+  subscribeMessage<T>(callback: (msg: T) => void, msg: Record<string, unknown>): Promise<() => void | Promise<void>>;
+  addEventListener(event: string, cb: (...args: unknown[]) => void): void;
+  removeEventListener(event: string, cb: (...args: unknown[]) => void): void;
+}
+
+export interface HomeAssistant {
+  callWS<T>(msg: Record<string, unknown>): Promise<T>;
+  callService(domain: string, service: string, data?: Record<string, unknown>): Promise<unknown>;
+  fetchWithAuth(path: string, init?: RequestInit): Promise<Response>;
+  connection: HassConnection;
+  user?: { id: string; name: string };
+  language?: string;
+}
