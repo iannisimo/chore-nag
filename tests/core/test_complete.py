@@ -1,7 +1,7 @@
 from datetime import timedelta
 
 import pytest
-from conftest import recurring
+from conftest import pend, recurring
 
 from custom_components.chore_nag.core import (
     EVENT_CHORE_COMPLETED,
@@ -98,7 +98,7 @@ def test_due_child_not_rescheduled(house, t0):
 
 
 def test_triggered_before_trigger_full_points(house, t0):
-    child = house.create_chore("person.a", ChoreSpec("Hang clothes", 5, Triggered(timedelta(hours=2))), t0)
+    child = house.create_chore("person.a", ChoreSpec("Hang clothes", 5, Triggered(timedelta(hours=2)), points_per_minute=0), t0)
     assert child.due_at is None
     house.complete("person.b", child.id, t0 + timedelta(minutes=1))
     assert house.state.scores.points["person.b"] == 5.0
@@ -116,8 +116,7 @@ def test_complete_impossible_chore(house, t0):
 
 def test_clears_pending_notification(house, t0):
     c = due_chore(house, t0)
-    c.nag.last_recipient = "person.b"
-    c.nag.last_acted = False
+    pend(c, "person.b", t0)
     eff = house.complete("person.a", c.id, t0)
     assert eff.clear == [Nag(c.id, "person.b")]
 

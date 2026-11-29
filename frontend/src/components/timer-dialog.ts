@@ -1,11 +1,13 @@
 import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 import * as api from "../api";
-import { formatPoints, minutesLabel } from "../format";
+import { photoBonusLabel } from "../chores";
+import { formatPoints, minutesLabel, namesOf } from "../format";
 import { define, haAlert, haButton, haIconButton, isDefined } from "../ha";
+import { shrinkPhoto } from "../photo";
 import type { ChoreNagStore } from "../store";
 import { sharedStyles } from "../styles";
 import type { Timer } from "../types";
-import { timerPoints } from "./timer-card";
+import { memberPoints } from "./timer-card";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -17,8 +19,9 @@ export function toLocalInput(d: Date): string {
 const sameMinute = (a: Date, b: Date) => toLocalInput(a) === toLocalInput(b);
 
 /**
- * End-time screen for a timed chore: stop a running one (end defaults to now, can be moved
- * earlier) or correct the end of a stopped one. Points are previewed live.
+ * End-time screen for a timed chore: stop a running one for everyone on it (end defaults to now,
+ * can be moved earlier; a chore's timer can carry photo proof) or correct the end of a stopped
+ * one. Everyone's points are previewed live.
  */
 export class ChoreNagTimerDialog extends LitElement {
   static properties = {
@@ -26,6 +29,7 @@ export class ChoreNagTimerDialog extends LitElement {
     timerId: { attribute: false },
     _end: { state: true },
     _busy: { state: true },
+    _status: { state: true },
   };
 
   static styles = [
@@ -76,6 +80,9 @@ export class ChoreNagTimerDialog extends LitElement {
       ha-dialog .footer {
         padding: 8px 0 0;
       }
+      .hidden-input {
+        display: none;
+      }
     `,
   ];
 
@@ -83,12 +90,14 @@ export class ChoreNagTimerDialog extends LitElement {
   declare timerId: string | null;
   declare _end: string; // datetime-local value
   declare _busy: boolean;
+  declare _status: string | null;
 
   constructor() {
     super();
     this.timerId = null;
     this._end = "";
     this._busy = false;
+    this._status = null;
   }
 
   private get timer(): Timer | undefined {
@@ -120,9 +129,14 @@ export class ChoreNagTimerDialog extends LitElement {
     this.dispatchEvent(new CustomEvent("dialog-closed", { bubbles: true, composed: true }));
   }
 
-  /** The chosen end, clamped to [start, now]; minute precision from the input. */
+  /** Earliest allowed end: when the last person joined. */
+  private static minEnd(t: Timer): Date {
+    return new Date(Math.max(new Date(t.started_at).getTime(), ...t.members.map((m) => new Date(m.joined_at).getTime())));
+  }
+
+  /** The chosen end, clamped to [last join, now]; minute precision from the input. */
   private chosenEnd(t: Timer, now: Date): Date {
-    const start = new Date(t.started_at);
+    const start = ChoreNagTimerDialog.minEnd(t);
     const picked = this._end ? new Date(this._end) : now;
     if (Number.isNaN(picked.getTime()) || sameMinute(picked, now)) return now;
     if (picked < start) return start;
@@ -130,17 +144,31 @@ export class ChoreNagTimerDialog extends LitElement {
     return picked;
   }
 
-  private async save(t: Timer) {
+  private async save(t: Timer, photo?: File) {
     const now = new Date();
     const end = this.chosenEnd(t, now);
     this._busy = true;
-    const ok = await this.store.run(() =>
-      t.ended_at === null
-        ? api.stopTimer(this.store.hass, t.id, sameMinute(end, now) ? undefined : end)
-        : api.setTimerEnd(this.store.hass, t.id, end),
-    );
+    const ok = await this.store.run(async () => {
+      if (t.ended_at !== null) return api.setTimerEnd(this.store.hass, t.id, end);
+      let photoId: string | undefined;
+      if (photo) {
+        this._status = "Processing photo…";
+        const small = await shrinkPhoto(photo);
+        this._status = "Uploading photo…";
+        photoId = await api.uploadPhoto(this.store.hass, small);
+      }
+      await api.stopTimer(this.store.hass, t.id, sameMinute(end, now) ? undefined : end, photoId);
+    });
     this._busy = false;
+    this._status = null;
     if (ok) this.close();
+  }
+
+  private onPhoto(ev: Event, t: Timer) {
+    const input = ev.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = "";
+    if (file) void this.save(t, file);
   }
 
   render() {
@@ -149,12 +177,18 @@ export class ChoreNagTimerDialog extends LitElement {
     const now = new Date();
     const running = t?.ended_at === null;
     const title = !t ? "Timed chore" : running ? `Stop ${t.name}` : `Change end of ${t.name}`;
+    const state = this.store.state!;
+    const names = namesOf(state);
     let body;
     if (!t) {
       body = html`<p class="summary">This timed chore can't be changed any more.</p>`;
     } else {
       const end = this.chosenEnd(t, now);
       const mins = Math.max(0, (end.getTime() - new Date(t.started_at).getTime()) / 60_000);
+      const shared = t.members.length > 1;
+      const each = t.members.map(
+        (m) => `${m.participant === state.me ? "you" : (names[m.participant] ?? m.participant)} +${formatPoints(memberPoints(state, t, m.participant, end))}`,
+      );
       body = html`
         <label class="field">
           <span class="label">Finished at</span>
@@ -162,21 +196,37 @@ export class ChoreNagTimerDialog extends LitElement {
             type="datetime-local"
             name="ended_at"
             .value=${this._end}
-            min=${toLocalInput(new Date(t.started_at))}
+            min=${toLocalInput(ChoreNagTimerDialog.minEnd(t))}
             max=${toLocalInput(now)}
             @input=${(e: Event) => (this._end = (e.target as HTMLInputElement).value)}
           />
         </label>
         <p class="summary" data-timer-summary>
           Started ${new Date(t.started_at).toLocaleString([], { dateStyle: "short", timeStyle: "short" })} ·
-          ${minutesLabel(mins)} · +${formatPoints(timerPoints(this.store.state!, mins))} pts
+          ${minutesLabel(mins)} · ${shared ? each.join(", ") : `+${formatPoints(memberPoints(state, t, t.members[0]?.participant ?? "", end))}`} pts
         </p>
+        ${running && shared ? html`<p class="summary">Stops it for everyone.</p>` : nothing}
+        ${this._status ? html`<p class="summary" role="status" data-photo-status>${this._status}</p>` : nothing}
+        <input
+          class="hidden-input"
+          type="file"
+          accept="image/*"
+          capture="environment"
+          data-photo
+          @change=${(e: Event) => this.onPhoto(e, t)}
+        />
       `;
     }
     const content = html`
       <div class="dlg-body">${this.store.error ? haAlert(this.store.error, "error") : nothing} ${body}</div>
       <div class="footer">
         ${haButton("Close", () => this.close(), { action: "close" })}
+        ${t && running && t.chore_id
+          ? haButton(`Stop with photo (${photoBonusLabel(state)})`, () => this.renderRoot.querySelector<HTMLInputElement>("input[data-photo]")?.click(), {
+              action: "timer-photo",
+              disabled: this._busy,
+            })
+          : nothing}
         ${t
           ? haButton(running ? "Stop" : "Save", () => this.save(t), {
               action: "timer-save",

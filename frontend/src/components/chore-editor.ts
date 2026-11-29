@@ -1,6 +1,6 @@
 import { LitElement, css, html, nothing, type TemplateResult } from "lit";
 import * as api from "../api";
-import { scheduleLabel, subline } from "../chores";
+import { pointsLabel, scheduleLabel, subline } from "../chores";
 import { durationLabel, formatPoints, meanNagGapHours } from "../format";
 import { define, haButton, haIconButton } from "../ha";
 import type { ChoreNagStore } from "../store";
@@ -18,7 +18,8 @@ const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]; // 0 = Monda
 type Form = {
   name: string;
   area: string;
-  points: string;
+  points: string; // bonus
+  points_per_minute: string; // "" = the house default, "0" = not timed
   schedule_type: "recurring" | "triggered" | "manual";
   interval_days: string;
   delay_hours: string;
@@ -31,7 +32,7 @@ type Form = {
   end: string;
 };
 
-type Errors = Partial<Record<"name" | "points" | "interval_days" | "delay_hours" | "leeway" | "weekdays" | "times", string>>;
+type Errors = Partial<Record<"name" | "points" | "points_per_minute" | "interval_days" | "delay_hours" | "leeway" | "weekdays" | "times", string>>;
 
 type LeewayUnit = "hours" | "days" | "weeks";
 const UNIT_HOURS: Record<LeewayUnit, number> = { hours: 1, days: 24, weeks: 168 };
@@ -50,6 +51,7 @@ function emptyForm(): Form {
     name: "",
     area: "",
     points: "",
+    points_per_minute: "",
     schedule_type: "recurring",
     interval_days: "",
     delay_hours: "",
@@ -68,6 +70,7 @@ function formFromChore(c: Chore): Form {
   f.name = c.name;
   f.area = c.area ?? "";
   f.points = String(c.points);
+  f.points_per_minute = c.points_per_minute === null || c.points_per_minute === undefined ? "" : String(c.points_per_minute);
   Object.assign(f, leewayFields(c.leeway_hours ?? 24));
   f.schedule_type = c.schedule.type;
   if (c.schedule.type === "recurring") f.interval_days = String(c.schedule.interval_days);
@@ -84,12 +87,14 @@ function formFromChore(c: Chore): Form {
   return f;
 }
 
-/** Mirrors the backend's validation: name required, points >= 1, interval/delay > 0. */
+/** Mirrors the backend's validation: name required, bonus >= 0, rate empty or >= 0, interval/delay > 0. */
 export function validate(f: Form): Errors {
   const e: Errors = {};
   if (!f.name.trim()) e.name = "Enter a name.";
   const pts = Number(f.points);
-  if (f.points.trim() === "" || !Number.isInteger(pts) || pts < 1) e.points = "Points must be a whole number of at least 1.";
+  if (f.points.trim() === "" || !Number.isInteger(pts) || pts < 0) e.points = "Must be a whole number, 0 or more.";
+  const rate = Number(f.points_per_minute);
+  if (f.points_per_minute.trim() !== "" && (!Number.isFinite(rate) || rate < 0)) e.points_per_minute = "Must be 0 or more, or empty.";
   if (f.schedule_type === "recurring") {
     const n = Number(f.interval_days);
     if (f.interval_days.trim() === "" || !Number.isFinite(n) || n <= 0) e.interval_days = "Must be more than 0.";
@@ -121,10 +126,14 @@ export function createPayload(f: Form): ChoreData {
     if (f.parent_id) d.parent_id = f.parent_id;
   }
   d.leeway_hours = leewayHours(f);
+  const rate = rateOf(f);
+  if (rate !== null) d.points_per_minute = rate;
   const w = nagWindowOf(f);
   if (w) d.nag_window = w;
   return d;
 }
+
+const rateOf = (f: Form): number | null => (f.points_per_minute.trim() === "" ? null : Number(f.points_per_minute));
 
 const sameWindow = (a: NagWindow | null, b: NagWindow | null) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -137,6 +146,8 @@ export function updatePayload(c: Chore, f: Form): ChoreData {
   if (area !== (c.area ?? null)) d.area = area;
   const pts = Number(f.points);
   if (pts !== c.points) d.points = pts;
+  const rate = rateOf(f);
+  if (rate !== (c.points_per_minute ?? null)) d.points_per_minute = rate;
   const s = c.schedule;
   if (f.schedule_type !== s.type) {
     d.schedule_type = f.schedule_type;
@@ -320,6 +331,7 @@ export class ChoreNagChoreEditor extends LitElement {
         min=${extra.min ?? nothing}
         step=${extra.step ?? nothing}
         maxlength=${extra.maxlength ?? nothing}
+        placeholder=${extra.placeholder ?? nothing}
         .value=${this._form[key]}
         @input=${(e: Event) => this.set(key, (e.target as HTMLInputElement).value)}
       />
@@ -353,6 +365,26 @@ export class ChoreNagChoreEditor extends LitElement {
       </p>`;
   }
 
+  private renderPoints(defaultRate: number): TemplateResult {
+    const f = this._form;
+    const rate = f.points_per_minute.trim() === "" ? defaultRate : Number(f.points_per_minute);
+    return html`<div class="two">
+        ${this.textField("points_per_minute", "Points per minute", "number", {
+          min: "0",
+          step: "any",
+          inputmode: "decimal",
+          placeholder: `default (${formatPoints(defaultRate)})`,
+        })}
+        ${this.textField("points", "Bonus", "number", { min: "0", step: "1", inputmode: "numeric" })}
+      </div>
+      <p class="hint" data-points-hint>
+        ${Number.isFinite(rate) && rate > 0
+          ? html`Timed: start it and stop it when you're done. Everyone on it gets ${formatPoints(rate)} pts per
+              minute they worked; the bonus is split between them. 0 per minute: not timed, just mark it done.`
+          : html`Not timed: just mark it done for the bonus. Leave points per minute empty for the house default.`}
+      </p>`;
+  }
+
   private renderForm(): TemplateResult {
     const f = this._form;
     const state = this.store.state!;
@@ -362,7 +394,7 @@ export class ChoreNagChoreEditor extends LitElement {
       <div class="form">
         ${this.textField("name", "Name", "text", { maxlength: "80" })}
         ${this.textField("area", "Area (optional)", "text", { maxlength: "80" })}
-        ${this.textField("points", "Points", "number", { min: "1", step: "1", inputmode: "numeric" })}
+        ${this.renderPoints(state.settings.timer_points_per_minute ?? 0)}
 
         <fieldset>
           <legend>Schedule</legend>
@@ -476,7 +508,7 @@ export class ChoreNagChoreEditor extends LitElement {
                       ${subline(
                         c.area,
                         scheduleLabel(state, c),
-                        `${formatPoints(c.points)} pts`,
+                        pointsLabel(state, c),
                         `leeway ${durationLabel(c.leeway_hours ?? 24)}`,
                         c.nag_window ? "nag window" : null,
                       )}

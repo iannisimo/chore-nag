@@ -65,6 +65,10 @@ describe("labels", () => {
 
 describe("feedLine", () => {
   const names = { "person.ann": "Ann", "person.bob": "Bob" };
+  it("timed completion done together names everyone", () => {
+    const data = { points: 55, minutes: 25, members: { "person.ann": { points: 30 }, "person.bob": { points: 25 } } };
+    expect(feedLine(feedEntry({ kind: "chore_completed", data }), names)).toBe("Ann & Bob completed Bathroom in 25 min (+55 pts)");
+  });
   it("covers every kind", () => {
     expect(feedLine(feedEntry({ kind: "chore_completed", data: { points: 30, initiative: 1 } }), names)).toBe(
       "Ann completed Bathroom (+30 pts)",

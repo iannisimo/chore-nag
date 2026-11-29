@@ -6,6 +6,8 @@ import {
   dueLabel,
   pausedChores,
   pausedLabel,
+  pointsLabel,
+  progressLabel,
   subline,
   upcomingLabel,
 } from "../chores";
@@ -79,8 +81,8 @@ export class ChoreNagDueList extends LitElement {
           : due.map((c) =>
               this.row(
                 c,
-                subline(c.area, dueLabel(c, this.now)),
-                html`<span class="meta">${formatPoints(c.points)} pts</span>
+                subline(c.area, dueLabel(c, this.now), progressLabel(state, c, this.now)),
+                html`<span class="meta">${pointsLabel(state, c)}</span>
                   ${ro
                     ? nothing
                     : haButton("Open", () => this.open(c.id), {
@@ -99,8 +101,8 @@ export class ChoreNagDueList extends LitElement {
             ${upcoming.map((c) =>
               this.row(
                 c,
-                subline(c.area, upcomingLabel(state, c, this.now)),
-                html`<span class="meta">${ro ? formatPoints(c.points) : `+${formatPoints(currentPoints(c))}`} pts</span>
+                subline(c.area, upcomingLabel(state, c, this.now), progressLabel(state, c, this.now)),
+                html`<span class="meta">${c.timed ? pointsLabel(state, c, !ro) : `${ro ? formatPoints(c.points) : `+${formatPoints(currentPoints(c))}`} pts`}</span>
                   ${ro
                     ? nothing
                     : haButton("Open", () => this.open(c.id), {

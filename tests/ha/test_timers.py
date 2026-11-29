@@ -104,10 +104,14 @@ async def test_cancel_and_state(hass, coordinator, notify_calls, hass_ws_client,
         {
             "id": timer_id,
             "participant": "person.ann",
+            "chore_id": None,
             "name": "Clean garage",
             "started_at": coordinator.house.state.timers[timer_id].started_at.isoformat(),
             "ended_at": None,
             "points": 0.0,
+            "members": [
+                {"participant": "person.ann", "joined_at": coordinator.house.state.timers[timer_id].started_at.isoformat(), "points": 0.0}
+            ],
         }
     ]
     await call(hass, "cancel_timer", {"timer_id": timer_id}, hass_admin_user.id)

@@ -240,7 +240,7 @@ export class ChoreNagPanel extends LitElement {
     if (id && choreById(state, id)) {
       this._tab = "due";
       this._dialogId = id;
-    } else if (timerId && state.timers?.some((t) => t.id === timerId && t.participant === state.me)) {
+    } else if (timerId && state.timers?.some((t) => t.id === timerId && t.members.some((m) => m.participant === state.me))) {
       this._tab = "due";
       this._timerId = timerId;
     }
@@ -321,6 +321,7 @@ export class ChoreNagPanel extends LitElement {
             .choreId=${this._dialogId}
             @dialog-closed=${() => (this._dialogId = null)}
             @open-chore=${(e: CustomEvent<{ id: string }>) => (this._dialogId = e.detail.id)}
+            @open-timer=${(e: CustomEvent<{ id: string }>) => (this._timerId = e.detail.id)}
           ></chore-nag-actions-dialog>`
         : nothing}
       ${this._timerId && !readOnly

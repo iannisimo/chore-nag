@@ -8,7 +8,7 @@ create_chore:
       required: true
       selector:
         number:
-          min: 1
+          min: 0
           max: 1000
           mode: box
     area:
@@ -53,6 +53,13 @@ create_chore:
           step: 0.1
           mode: box
           unit_of_measurement: h
+    points_per_minute:
+      selector:
+        number:
+          min: 0
+          max: 100
+          step: 0.01
+          mode: box
     participant:
       selector:
         entity:
@@ -70,7 +77,7 @@ update_chore:
     points:
       selector:
         number:
-          min: 1
+          min: 0
           max: 1000
           mode: box
     area:
@@ -113,6 +120,13 @@ update_chore:
           step: 0.1
           mode: box
           unit_of_measurement: h
+    points_per_minute:
+      selector:
+        number:
+          min: 0
+          max: 100
+          step: 0.01
+          mode: box
     participant:
       selector:
         entity:
@@ -192,6 +206,28 @@ start_timer:
         entity:
           domain: person
 
+start_chore:
+  fields:
+    chore_id:
+      required: true
+      selector:
+        text:
+    participant:
+      selector:
+        entity:
+          domain: person
+
+join_timer:
+  fields:
+    timer_id:
+      required: true
+      selector:
+        text:
+    participant:
+      selector:
+        entity:
+          domain: person
+
 stop_timer:
   fields:
     timer_id:
@@ -201,6 +237,9 @@ stop_timer:
     ended_at:
       selector:
         datetime:
+    photo_id:
+      selector:
+        text:
     participant:
       selector:
         entity:

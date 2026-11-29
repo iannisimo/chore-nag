@@ -154,12 +154,16 @@ export class ChoreNagFeedView extends LitElement {
     this._loadingMore = false;
   }
 
-  /** Own timed chores of this month: the end time can still be corrected. */
+  /** Timed chores I was on, this month: the end time can still be corrected. */
   private editTimer(e: FeedEntry) {
     const state = this.store.state;
-    const id = e.kind === "timed_chore" ? (e.data?.timer_id as string | undefined) : undefined;
-    if (!state || !id || e.actor !== state.me) return nothing;
-    if (!state.timers?.some((t) => t.id === id && t.ended_at !== null)) return nothing;
+    const timed = e.kind === "timed_chore" || e.kind === "chore_completed";
+    const id = timed ? (e.data?.timer_id as string | undefined) : undefined;
+    if (!state || !id || !state.me) return nothing;
+    const me = state.me;
+    if (!state.timers?.some((t) => t.id === id && t.ended_at !== null && t.members.some((m) => m.participant === me))) {
+      return nothing;
+    }
     return haButton(
       "Edit end",
       () => this.dispatchEvent(new CustomEvent("open-timer", { detail: { id }, bubbles: true, composed: true })),

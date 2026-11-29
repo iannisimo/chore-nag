@@ -9,6 +9,7 @@ from custom_components.chore_nag.core import (
     NagState,
     NagWindow,
     Participant,
+    PendingNag,
     Recurring,
     SkipEntry,
     Triggered,
@@ -40,7 +41,7 @@ def test_roundtrip_full_state():
             next_nag_at=T + timedelta(minutes=30),
             last_recipient="person.a",
             last_sent_at=T,
-            last_acted=False,
+            pending={"person.a": PendingNag(sent_at=T, deadline=T + timedelta(hours=12), remind_at=None)},
             nagged_since_due={"person.a"},
         ),
     )

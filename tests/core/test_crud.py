@@ -1,7 +1,7 @@
 from datetime import timedelta
 
 import pytest
-from conftest import participants, recurring
+from conftest import participants, pend, recurring
 
 from custom_components.chore_nag.core import (
     Impossible,
@@ -57,7 +57,9 @@ def test_update_interval_recomputes_due(house, t0):
 
 def test_invalid_chores(house, t0):
     with pytest.raises(InvalidChore):
-        house.create_chore("person.a", ChoreSpec("Bins", 0, Recurring(timedelta(days=7))), t0)
+        house.create_chore("person.a", ChoreSpec("Bins", -1, Recurring(timedelta(days=7))), t0)
+    with pytest.raises(InvalidChore):
+        house.create_chore("person.a", ChoreSpec("Bins", 5, Recurring(timedelta(days=7)), points_per_minute=-1), t0)
     with pytest.raises(InvalidChore):
         house.create_chore("person.a", ChoreSpec("  ", 5, Recurring(timedelta(days=7))), t0)
     with pytest.raises(InvalidChore):
@@ -100,8 +102,7 @@ def test_delete_parent_detaches_children(house, t0):
 
 def test_delete_clears_pending_nag(house, t0):
     c = recurring(house, t0)
-    c.nag.last_recipient = "person.b"
-    c.nag.last_acted = False
+    pend(c, "person.b", t0)
     eff = house.delete_chore("person.a", c.id, t0)
     assert eff.clear == [Nag(c.id, "person.b")]
 

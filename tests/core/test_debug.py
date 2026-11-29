@@ -26,6 +26,7 @@ def test_forced_nag_is_real_ignoring_it_is_a_skip(house, t0):
     house.tick(t0, set())
     force_nag(house, c.id, "person.a", t0)
     force_nag(house, c.id, "person.b", t0 + H)
+    house.tick(t0 + 12 * H, set())
     assert house.state.scores.initiative["person.a"] == -1.0
     assert [s.participant for s in house.state.skips] == ["person.a"]
 

@@ -3,6 +3,7 @@
 A Home Assistant integration that nags housemates about chores when they're home and idle. It also turns chores into a friendly, glory-only competition.
 
 - **Nags at irregular intervals**, only when someone is home and available. Each nag goes to a random housemate who is home, so ignoring it won't make the chore go away.
+- **A nag has a deadline**: half the chore's leeway. The notification says "you have until …"; a reminder comes halfway there. Not started (or, for untimed chores, done) by then counts as a skip. Meanwhile other housemates can still be nagged about it, and if anyone starts or does it first, nobody skips.
 - **Leeway per chore** sets how pushy it is: how long after it's due it's still fine (default 1 day). Nags come at a steady random rate with a 75% chance (configurable) of one within the leeway. A fridge cleaned monthly with a 1-week leeway gets about one nag every 5 days; the rate doesn't climb when it's overdue.
 - **Two monthly titles:**
   - **Hardest Worker** goes to whoever earns the most points for completed chores.
@@ -10,7 +11,9 @@ A Home Assistant integration that nags housemates about chores when they're home
 - **Honor system with optional photo proof.** A photo earns +20% points.
 - **Chores can depend on each other.** For example, *Hang clothes* becomes due 2h after *Load washing machine*. Any HA automation can also make a chore due, for example when a washing-machine plug's power drops to zero.
 - **Chores with no schedule** are never nagged on their own; you log them when you do them. They work as starting points: *Load dishwasher* (no schedule) → *Unload dishwasher* (5h after).
-- **Timed chores** for anything not on the list: start a timer with a name from the panel or the dashboard card, stop it from the notification (it keeps coming back until you do). You earn points per minute (default 0.5) plus initiative, and you can correct the end time afterwards from the feed.
+- **Chores are timed by default**: you start them, and stop them when you're done (from the panel or the notification, which keeps coming back until you do). You earn points per minute worked (default 0.5, or the chore's own rate), plus the chore's bonus. Set a chore's points per minute to 0 to make it untimed: it's just marked done for its bonus.
+- **Do it together**: when someone has started a chore, others can join. Everyone gets their own time points and the bonus is split, so more hands finish faster without anyone losing out. Stopping ends it for everyone.
+- **Ad-hoc timed chores** for anything not on the list: start a timer with a name from the panel or the dashboard card. Same points per minute, plus initiative. End times can be corrected afterwards from the feed.
 - **Mark a chore "impossible"** (for example, no clean sheets) and choose when it comes back: 1 day, 3 days, 1 week, or after the next parent chore. Marking a chore impossible earns no points and costs no initiative.
 - **Runs entirely inside Home Assistant.** chore-nag has no cloud service of its own. Notifications go through the HA Companion app.
 
@@ -62,8 +65,8 @@ automation:
   - `sensor.chore_nag_hardest_worker`
   - `sensor.chore_nag_most_independent`
 - **To-do list:** `todo.chore_nag` lists the chores that are currently due.
-- **Services:** `chore_nag.create_chore`, `update_chore`, `delete_chore`, `complete`, `mark_impossible`, `snooze`, `make_due`.
-- **Events:** `chore_nag_chore_due`, `chore_nag_nag_sent`, `chore_nag_chore_completed`, `chore_nag_title_awarded`.
+- **Services:** `chore_nag.create_chore`, `update_chore`, `delete_chore`, `complete`, `mark_impossible`, `snooze`, `make_due`, `start_chore`, `start_timer`, `join_timer`, `stop_timer`, `set_timer_end`, `cancel_timer`.
+- **Events:** `chore_nag_chore_due`, `chore_nag_nag_sent`, `chore_nag_chore_completed`, `chore_nag_timer_stopped`, `chore_nag_title_awarded`.
 
 ## Debug mode (temporary)
 

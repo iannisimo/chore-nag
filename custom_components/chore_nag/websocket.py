@@ -14,7 +14,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import CONF_DEBUG, CONF_SKIPS_IN_FEED, DOMAIN, SIGNAL_CHANGED
 from .coordinator import ChoreNagCoordinator
-from .core import Chore, FeedEntry, Manual, Recurring, ReturnAfter, SkipEntry, early_fraction
+from .core import Chore, FeedEntry, House, Manual, Recurring, ReturnAfter, SkipEntry, early_fraction
 from .core.serialize import window_to_dict
 
 DEFAULT_LIMIT = 50
@@ -35,7 +35,7 @@ def _number(value: float) -> float | int:
     return int(value) if float(value).is_integer() else value
 
 
-def chore_view(chore: Chore, now: datetime) -> dict[str, Any]:
+def chore_view(chore: Chore, now: datetime, house: House) -> dict[str, Any]:
     if isinstance(chore.schedule, Recurring):
         schedule: dict[str, Any] = {
             "type": "recurring",
@@ -58,6 +58,13 @@ def chore_view(chore: Chore, now: datetime) -> dict[str, Any]:
         "schedule": schedule,
         "nag_window": window_to_dict(chore.nag_window),
         "leeway_hours": _number(chore.leeway.total_seconds() / 3600),
+        "points_per_minute": chore.points_per_minute,  # null = the default rate, 0 = not timed
+        "timed": house.is_timed(chore),
+        "timer_id": running.id if (running := house.chore_timer(chore.id)) is not None else None,
+        "pending_nags": [
+            {"participant": pid, "sent_at": _iso(p.sent_at), "deadline": _iso(p.deadline)}
+            for pid, p in sorted(chore.nag.pending.items(), key=lambda i: i[1].deadline)
+        ],
         "status": chore.status,
         "due_at": _iso(chore.due_at),
         "last_completed_at": _iso(chore.last_completed_at),
@@ -95,16 +102,21 @@ def state_view(coordinator: ChoreNagCoordinator, user_id: str | None) -> dict[st
     return {
         "me": coordinator.actor_for_user(user_id),
         "participants": participants,
-        "chores": [chore_view(c, now) for c in house.state.chores.values()],
+        "chores": [chore_view(c, now, house) for c in house.state.chores.values()],
         "scores": {"month": scores.month, "points": dict(scores.points), "initiative": dict(scores.initiative)},
         "timers": [
             {
                 "id": t.id,
                 "participant": t.participant,
+                "chore_id": t.chore_id,
                 "name": t.name,
                 "started_at": _iso(t.started_at),
                 "ended_at": _iso(t.ended_at),
                 "points": t.points,
+                "members": [
+                    {"participant": pid, "joined_at": _iso(m.joined_at), "points": m.points}
+                    for pid, m in sorted(t.members.items(), key=lambda i: i[1].joined_at)
+                ],
             }
             for t in sorted(house.state.timers.values(), key=lambda t: t.started_at)
         ],

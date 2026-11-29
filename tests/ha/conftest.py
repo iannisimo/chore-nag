@@ -77,8 +77,9 @@ async def coordinator(hass, setup_ha, config_entry):
     return config_entry.runtime_data
 
 
-def recurring_spec(name: str = "Bathroom", points: int = 30, days: float = 7) -> ChoreSpec:
-    return ChoreSpec(name=name, points=points, schedule=Recurring(timedelta(days=days)))
+def recurring_spec(name: str = "Bathroom", points: int = 30, days: float = 7, rate: float | None = 0) -> ChoreSpec:
+    """Untimed (just marked done) unless `rate` is given (None = the default rate)."""
+    return ChoreSpec(name=name, points=points, schedule=Recurring(timedelta(days=days)), points_per_minute=rate)
 
 
 async def create_recurring(coordinator, actor: str = "person.ann", **kwargs) -> Chore:

@@ -55,10 +55,18 @@ def test_stop_awards_points_per_minute_and_initiative(house, t0):
     assert house.state.scores.points["person.a"] == 21.0
     assert house.state.scores.initiative["person.a"] == 1.0
     assert eff.timer_clear == [TimerNotice(timer.id, "person.a")]
-    assert eff.events == [(EVENT_TIMER_STOPPED, {"participant": "person.a", "name": "Clean garage", "minutes": 42.0, "points": 21.0})]
+    assert eff.events == [
+        (
+            EVENT_TIMER_STOPPED,
+            {"participant": "person.a", "participants": ["person.a"], "name": "Clean garage", "chore_id": None, "minutes": 42.0, "points": 21.0},
+        )
+    ]
     e = house.state.feed[-1]
     assert (e.kind, e.actor, e.chore_name) == ("timed_chore", "person.a", "Clean garage")
-    assert e.data == {"timer_id": timer.id, "minutes": 42.0, "points": 21.0, "initiative": 1.0}
+    assert e.data == {
+        "timer_id": timer.id, "minutes": 42.0, "points": 21.0, "initiative": 1.0,
+        "members": {"person.a": {"points": 21.0, "initiative": 1.0}},
+    }
     assert house.tick(t0 + 60 * M, A).timer_notify == []
 
 

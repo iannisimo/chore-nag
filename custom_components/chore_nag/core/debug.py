@@ -31,7 +31,7 @@ class NothingToUndo(ChoreNagError):
 def force_nag(house: House, chore_id: str, participant_id: str, now: datetime) -> Effects:
     """Nag `participant_id` about `chore_id` right now, ignoring presence, windows and gaps.
 
-    A chore that isn't due becomes due first. An unacted previous nag counts as a skip.
+    A chore that isn't due becomes due first. The recipient gets the usual deadline (leeway / 2).
     """
     house._require_participant(participant_id)
     chore = house._chore(chore_id)
@@ -67,24 +67,35 @@ class UndoLog:
         self.records: dict[str, UndoRecord] = {}
 
     def wrap(self, house: House, enabled: Callable[[], bool]) -> None:
-        """Make `house.complete` record an undo entry whenever `enabled()` is true."""
-        original = house.complete
+        """Make `house.complete` and chore timers' `stop_timer` record an undo entry whenever `enabled()` is true."""
+        original_complete = house.complete
+        original_stop = house.stop_timer
 
-        def complete(actor: str, chore_id: str, now: datetime, photo_id: str | None = None) -> Effects:
-            if not enabled():
-                return original(actor, chore_id, now, photo_id)
+        def record(actor: str, chore_id: str, run: Callable[[], Effects]) -> Effects:
             before = {
                 c.id: copy.deepcopy(c)
                 for c in house.state.chores.values()
                 if c.id == chore_id or (isinstance(c.schedule, Triggered) and c.schedule.parent_id == chore_id)
             }
-            effects = original(actor, chore_id, now, photo_id)
+            effects = run()
             self.records[chore_id] = UndoRecord(
                 chores_before=before, entry=house.state.feed[-1], actor=actor, month=house.state.scores.month
             )
             return effects
 
+        def complete(actor: str, chore_id: str, now: datetime, photo_id: str | None = None) -> Effects:
+            if not enabled():
+                return original_complete(actor, chore_id, now, photo_id)
+            return record(actor, chore_id, lambda: original_complete(actor, chore_id, now, photo_id))
+
+        def stop_timer(actor: str, timer_id: str, now: datetime, ended_at=None, photo_id=None) -> Effects:
+            timer = house.state.timers.get(timer_id)
+            if not enabled() or timer is None or timer.chore_id is None or timer.chore_id not in house.state.chores:
+                return original_stop(actor, timer_id, now, ended_at, photo_id)
+            return record(actor, timer.chore_id, lambda: original_stop(actor, timer_id, now, ended_at, photo_id))
+
         house.complete = complete  # type: ignore[method-assign]
+        house.stop_timer = stop_timer  # type: ignore[method-assign]
 
     def undoable(self, house: House) -> list[str]:
         return [cid for cid in self.records if cid in house.state.chores]
@@ -99,10 +110,14 @@ class UndoLog:
             if cid in house.state.chores:
                 house.state.chores[cid] = before
         scores = house.state.scores
+        data = record.entry.data
         if scores.month == record.month:
-            data = record.entry.data
-            a = record.actor
-            scores.points[a] = round(scores.points.get(a, 0) - float(data.get("points", 0)), 2)
-            scores.initiative[a] = round(scores.initiative.get(a, 0) - float(data.get("initiative", 0)), 2)
+            # A timed completion credited everyone on the timer (with points as last corrected).
+            credits = data.get("members") or {record.actor: data}
+            for a, credit in credits.items():
+                scores.points[a] = round(scores.points.get(a, 0) - float(credit.get("points", 0)), 2)
+                scores.initiative[a] = round(scores.initiative.get(a, 0) - float(credit.get("initiative", 0)), 2)
+        if (timer_id := data.get("timer_id")) is not None:
+            house.state.timers.pop(timer_id, None)
         house.state.feed = [e for e in house.state.feed if e is not record.entry]
         return Effects()

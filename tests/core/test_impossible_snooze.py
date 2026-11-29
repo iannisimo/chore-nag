@@ -1,7 +1,7 @@
 from datetime import timedelta
 
 import pytest
-from conftest import recurring
+from conftest import pend, recurring
 
 from custom_components.chore_nag.core import (
     Impossible,
@@ -30,8 +30,7 @@ def test_impossible_requires_due(house, t0):
 
 def test_impossible_3d(house, t0):
     c = due_chore(house, t0)
-    c.nag.last_recipient = "person.b"
-    c.nag.last_acted = False
+    pend(c, "person.b", t0)
     c.nag.nagged_since_due = {"person.b"}
     eff = house.mark_impossible("person.a", c.id, ReturnAfter.DAYS_3, t0, reason="no clean sheets")
     assert c.status == "impossible"
@@ -66,12 +65,11 @@ def test_after_parent_only_for_triggered_with_parent(house, t0):
 
 def test_snooze_with_pending_nag(house, t0):
     c = due_chore(house, t0)
-    c.nag.last_recipient = "person.b"
-    c.nag.last_acted = False
+    pend(c, "person.b", t0)
     eff = house.snooze("person.b", t0)
     assert house.state.scores.initiative["person.b"] == -0.5
     assert house.state.participants["person.b"].snoozed_until == t0 + timedelta(minutes=30)
-    assert c.nag.last_acted is True
+    assert c.nag.pending == {}
     assert eff.clear == [Nag(c.id, "person.b")]
     assert all(e.kind != "snooze" for e in house.state.feed[1:])
 
@@ -79,8 +77,7 @@ def test_snooze_with_pending_nag(house, t0):
 def test_snooze_penalty_once_for_many_pending(house, t0):
     for _ in range(2):
         c = due_chore(house, t0)
-        c.nag.last_recipient = "person.b"
-        c.nag.last_acted = False
+        pend(c, "person.b", t0)
     eff = house.snooze("person.b", t0)
     assert house.state.scores.initiative["person.b"] == -0.5
     assert len(eff.clear) == 2
@@ -88,8 +85,7 @@ def test_snooze_penalty_once_for_many_pending(house, t0):
 
 def test_snooze_without_pending_is_free(house, t0):
     c = due_chore(house, t0)
-    c.nag.last_recipient = "person.a"
-    c.nag.last_acted = False
+    pend(c, "person.a", t0)
     eff = house.snooze("person.b", t0)
     assert house.state.scores.initiative.get("person.b", 0) == 0
     assert house.state.participants["person.b"].snoozed_until == t0 + timedelta(minutes=30)

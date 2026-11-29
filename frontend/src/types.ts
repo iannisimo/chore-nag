@@ -10,7 +10,8 @@ export type Schedule =
 export type NagWindow = { weekdays: number[]; start: string; end: string }; // 0=Mon, "HH:MM" local
 
 export type Chore = {
-  id: string; name: string; area: string | null; points: number;
+  id: string; name: string; area: string | null;
+  points: number; // bonus: on top of time points for timed chores, split between everyone on it
   schedule: Schedule; nag_window: NagWindow | null;
   status: "not_due" | "due" | "impossible";
   due_at: string | null; last_completed_at: string | null;
@@ -18,12 +19,27 @@ export type Chore = {
   last_recipient: string | null;
   early_fraction: number; // fraction of points a completion would earn right now
   leeway_hours: number; // how long after due it's still fine; sets the nag rate
+  points_per_minute: number | null; // null = settings.timer_points_per_minute, 0 = not timed
+  timed: boolean; // started and stopped (time points) rather than just marked done
+  timer_id: string | null; // running timer: someone is working on it
+  pending_nags: PendingNag[]; // unanswered nags, soonest deadline first
 };
 
-/** Ad-hoc timed chore; stopped ones stay (end time editable) until the month rolls over. */
+/** Not started (or done, if untimed) by `deadline` = a skip. */
+export type PendingNag = { participant: string; sent_at: string; deadline: string };
+
+export type TimerMember = { participant: string; joined_at: string; points: number };
+
+/**
+ * A timed chore: a configured one (chore_id) or ad-hoc. Others can join a running one; stopping
+ * ends it for everyone. Stopped ones stay (end time editable) until the month rolls over.
+ */
 export type Timer = {
-  id: string; participant: string; name: string;
-  started_at: string; ended_at: string | null; points: number;
+  id: string; participant: string; // who started it
+  chore_id: string | null; name: string;
+  started_at: string; ended_at: string | null;
+  points: number; // total for everyone
+  members: TimerMember[]; // by join time
 };
 
 export type Scores = { month: string; points: Record<string, number>; initiative: Record<string, number> };
@@ -66,6 +82,7 @@ export type ChoreData = {
   parent_id?: string | null;
   nag_window?: NagWindow | null;
   leeway_hours?: number;
+  points_per_minute?: number | null;
 };
 
 // The subset of Home Assistant's frontend `hass` object we rely on.
@@ -100,7 +117,7 @@ export type DebugInfo = {
     due_at: string | null;
     next_nag_at: string | null;
     last_recipient: string | null;
-    last_acted: boolean;
+    pending: { participant: string; deadline: string; remind_at: string | null }[];
   }[];
   undoable: string[];
 };

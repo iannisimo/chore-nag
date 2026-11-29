@@ -16,6 +16,7 @@ STATE_KEYS = {"me", "participants", "chores", "scores", "hall_of_fame", "setting
 CHORE_KEYS = {
     "id", "name", "area", "points", "schedule", "nag_window", "status", "due_at", "last_completed_at",
     "impossible", "last_recipient", "early_fraction", "leeway_hours",
+    "points_per_minute", "timed", "timer_id", "pending_nags",
 }
 
 

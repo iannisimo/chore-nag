@@ -2,12 +2,15 @@ import { LitElement, css, html, nothing, type PropertyValues, type TemplateResul
 import * as api from "../api";
 import {
   choreById,
+  choreTimer,
   currentPoints,
   dueChores,
   dueLabel,
   parentName,
   pausedLabel,
   photoBonusLabel,
+  pointsLabel,
+  progressLabel,
   returnOptions,
   subline,
   upcomingLabel,
@@ -18,6 +21,7 @@ import type { ChoreNagStore } from "../store";
 import { sharedStyles } from "../styles";
 import { shrinkPhoto } from "../photo";
 import type { Chore, ReturnAfter } from "../types";
+import { isMember, myRunningTimer } from "./timer-card";
 
 const formatSize = (bytes: number) =>
   bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
@@ -25,8 +29,9 @@ const formatSize = (bytes: number) =>
 type Mode = "actions" | "impossible" | "after";
 
 /**
- * Actions for one chore: Done, Done with photo, Mark impossible; after a completion it lists
- * the other due chores ("Also due"). Uses ha-dialog when HA has it loaded, else a native
+ * Actions for one chore: Done / Done with photo (untimed), Start / Join / Stop (timed), Mark
+ * impossible; after a completion it lists the other due chores ("Also due"). Stop dispatches
+ * `open-timer` so the host shows the end-time screen. Uses ha-dialog when HA has it loaded, else a native
  * <dialog> styled with HA variables.
  */
 export class ChoreNagActionsDialog extends LitElement {
@@ -191,6 +196,18 @@ export class ChoreNagActionsDialog extends LitElement {
     }
   }
 
+  private async start(chore: Chore) {
+    this._busy = chore.id;
+    const ok = await this.store.run(() => api.startChore(this.store.hass, chore.id));
+    this._busy = null;
+    if (ok) this.close();
+  }
+
+  private openTimer(id: string) {
+    this.dispatchEvent(new CustomEvent("open-timer", { detail: { id }, bubbles: true, composed: true }));
+    this.close();
+  }
+
   private openOther(id: string) {
     this.dispatchEvent(new CustomEvent("open-chore", { detail: { id }, bubbles: true, composed: true }));
   }
@@ -230,8 +247,12 @@ export class ChoreNagActionsDialog extends LitElement {
           : upcomingLabel(state, chore, this.now);
     const pts = currentPoints(chore);
     const busy = this._busy !== null;
+    const intro = html`<p class="intro">
+      ${subline(chore.area, label, pointsLabel(state, chore, true), progressLabel(state, chore, this.now))}
+    </p>`;
+    if (chore.timed) return html`${intro}${this.renderTimedActions(chore)}`;
     return html`
-      <p class="intro">${subline(chore.area, label, `${formatPoints(pts)} pts`)}</p>
+      ${intro}
       <div class="actions-list">
         ${haButton(chore.status === "not_due" ? `Done early (+${formatPoints(pts)} pts)` : "Done", () => this.complete(chore), {
           primary: true,
@@ -264,6 +285,43 @@ export class ChoreNagActionsDialog extends LitElement {
               Uploading photo${this._photoSize ? ` (${formatSize(this._photoSize)})` : ""}…
             </p>`
           : nothing}
+    `;
+  }
+
+  private renderTimedActions(chore: Chore): TemplateResult {
+    const state = this.store.state;
+    const busy = this._busy !== null;
+    const running = choreTimer(state, chore);
+    const mine = myRunningTimer(state);
+    let main: TemplateResult;
+    if (running && isMember(running, state?.me)) {
+      main = haButton("Stop", () => this.openTimer(running.id), { primary: true, action: "dialog-stop", disabled: busy });
+    } else if (running) {
+      main = haButton("Join", () => this.start(chore), {
+        primary: true,
+        action: "dialog-join",
+        disabled: busy || !!mine,
+      });
+    } else {
+      main = haButton(chore.status === "not_due" ? "Start early" : "Start", () => this.start(chore), {
+        primary: true,
+        action: "dialog-start",
+        disabled: busy || !!mine,
+      });
+    }
+    return html`
+      <div class="actions-list">
+        ${main}
+        ${chore.status === "due" && !running
+          ? haButton("Mark impossible", () => (this._mode = "impossible"), {
+              action: "dialog-impossible",
+              disabled: busy,
+            })
+          : nothing}
+      </div>
+      ${mine && !(running && isMember(running, state?.me))
+        ? html`<p class="status" data-timer-busy>Stop ${mine.name} first: you can work on one timed chore at a time.</p>`
+        : nothing}
     `;
   }
 
@@ -314,7 +372,7 @@ export class ChoreNagActionsDialog extends LitElement {
               (c) => html`<div class="row" data-also-id=${c.id}>
                 <div class="row-main">
                   <div class="line1">${c.name}</div>
-                  <div class="line2">${subline(c.area, dueLabel(c, this.now), `${formatPoints(c.points)} pts`)}</div>
+                  <div class="line2">${subline(c.area, dueLabel(c, this.now), pointsLabel(state, c))}</div>
                 </div>
                 ${haButton("Open", () => this.openOther(c.id), {
                   action: "open",

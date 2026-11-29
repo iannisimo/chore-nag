@@ -4,14 +4,15 @@ import "../src/card";
 import { toLocalInput } from "../src/components/timer-dialog";
 import type { State, Timer } from "../src/types";
 import { byText, click, deepQuery, deepText, setInput, settle } from "./dom";
-import { feedEntry, makeFakeHass, makeState } from "./fake-hass";
+import { feedEntry, makeChore, makeFakeHass, makeState } from "./fake-hass";
 
 type Panel = HTMLElement & { hass: unknown; narrow: boolean };
 
 const minsAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
 
 function timer(over: Partial<Timer> = {}): Timer {
-  return { id: "t1", participant: "person.ann", name: "Clean garage", started_at: minsAgo(42), ended_at: null, points: 0, ...over };
+  const base = { id: "t1", participant: "person.ann", chore_id: null, name: "Clean garage", started_at: minsAgo(42), ended_at: null, points: 0, ...over };
+  return { members: [{ participant: base.participant, joined_at: base.started_at, points: base.points }], ...base };
 }
 
 async function mount(st: State) {
@@ -108,6 +109,58 @@ describe("timed chores", () => {
     click(deepQuery(el, '[data-action="timer-cancel-confirm"]'));
     await settle(el);
     expect(hass.serviceCalls).toEqual([{ domain: "chore_nag", service: "cancel_timer", data: { timer_id: "t1" } }]);
+  });
+
+  it("timed chore: Start from the chore dialog; points shown as rate + bonus", async () => {
+    const chore = makeChore({ id: "garage", name: "Garage", points: 20, points_per_minute: null, timed: true });
+    const { el, hass } = await mount(makeState({ chores: [chore] }));
+    expect(deepText(deepQuery(el, "[data-due-id=garage]")!)).toContain("0.5 pts/min + 20");
+    click(deepQuery(el, '[data-action="open"][data-id="garage"]'));
+    await settle(el);
+    expect(deepQuery(el, '[data-action="dialog-done"]')).toBeNull();
+    click(deepQuery(el, '[data-action="dialog-start"]'));
+    await settle(el);
+    expect(hass.serviceCalls).toEqual([{ domain: "chore_nag", service: "start_chore", data: { chore_id: "garage" } }]);
+  });
+
+  it("someone else's timer: Join it; the due list says who is on it", async () => {
+    const chore = makeChore({ id: "garage", name: "Garage", points: 20, timed: true, points_per_minute: 1, timer_id: "t9" });
+    const t = timer({ id: "t9", participant: "person.bob", chore_id: "garage", name: "Garage" });
+    const { el, hass } = await mount(makeState({ chores: [chore], timers: [t] }));
+    expect(deepText(deepQuery(el, "[data-due-id=garage]")!)).toContain("Bob on it");
+    click(deepQuery(el, '[data-action="timer-join"][data-id="t9"]'));
+    await settle(el);
+    expect(hass.serviceCalls).toEqual([{ domain: "chore_nag", service: "join_timer", data: { timer_id: "t9" } }]);
+  });
+
+  it("shared timer: my share previewed, Leave instead of Cancel, Stop with photo offered", async () => {
+    const chore = makeChore({ id: "garage", name: "Garage", points: 20, timed: true, points_per_minute: 1, timer_id: "t1" });
+    const t = timer({
+      chore_id: "garage",
+      name: "Garage",
+      members: [
+        { participant: "person.ann", joined_at: minsAgo(42), points: 0 },
+        { participant: "person.bob", joined_at: minsAgo(12), points: 0 },
+      ],
+    });
+    const { el } = await mount(makeState({ chores: [chore], timers: [t] }));
+    const row = deepQuery(el, "[data-timer-id=t1][data-mine]")!;
+    expect(deepText(row)).toContain("with Bob");
+    expect(deepText(row)).toContain("+52 pts so far"); // 42 min x 1 + half of 20
+    expect(deepText(deepQuery(el, '[data-action="timer-cancel"]')!)).toContain("Leave");
+    click(deepQuery(el, '[data-action="timer-stop"]'));
+    await settle(el);
+    const summary = deepText(deepQuery(el, "[data-timer-summary]")!);
+    expect(summary).toContain("you +52");
+    expect(summary).toContain("Bob +22");
+    expect(deepQuery(el, '[data-action="timer-photo"]')).not.toBeNull();
+  });
+
+  it("my unanswered nag shows its deadline", async () => {
+    const deadline = new Date(Date.now() + 60 * 60_000).toISOString();
+    const chore = makeChore({ id: "bathroom", name: "Bathroom", pending_nags: [{ participant: "person.ann", sent_at: minsAgo(5), deadline }] });
+    const { el } = await mount(makeState({ chores: [chore] }));
+    expect(deepText(deepQuery(el, "[data-due-id=bathroom]")!)).toContain("you have until");
   });
 
   it("dashboard card: start inline, Stop goes to the panel's end screen", async () => {

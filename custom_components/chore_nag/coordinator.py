@@ -38,13 +38,11 @@ from .const import (
     STORAGE_VERSION,
 )
 from .core import (
+    ChoreNagError,
     Effects,
     House,
     Participant,
     Settings,
-    TimerError,
-    UnknownChore,
-    UnknownParticipant,
     month_key,
     new_state,
     state_from_dict,
@@ -214,11 +212,25 @@ class ChoreNagCoordinator:
         for nag in effects.clear:
             if (p := participants.get(nag.participant_id)) is not None:
                 await self._async_notify(p.notify_service, clear_payload(nag.chore_id))
+        now = dt_util.utcnow()
         for nag in effects.notify:
             p = participants.get(nag.participant_id)
             chore = chores.get(nag.chore_id)
-            if p is not None and chore is not None:
-                await self._async_notify(p.notify_service, nag_payload(chore.id, chore.name, p.id))
+            if p is None or chore is None:
+                continue
+            pending = chore.nag.pending.get(p.id)
+            if nag.reminder and pending is None:
+                continue  # answered in the meantime
+            payload = nag_payload(
+                chore.id,
+                chore.name,
+                p.id,
+                pending.deadline if pending else None,
+                now=now,
+                timed=self.house.is_timed(chore),
+                reminder=nag.reminder,
+            )
+            await self._async_notify(p.notify_service, payload)
         timers = self.house.state.timers
         for notice in effects.timer_clear:
             if (p := participants.get(notice.participant_id)) is not None:
@@ -226,9 +238,11 @@ class ChoreNagCoordinator:
         for notice in effects.timer_notify:
             p = participants.get(notice.participant_id)
             timer = timers.get(notice.timer_id)
-            if p is not None and timer is not None and timer.running:
+            if p is not None and timer is not None and timer.running and p.id in timer.members:
+                others = [participants[o].name for o in timer.members if o != p.id and o in participants]
                 await self._async_notify(
-                    p.notify_service, timer_payload(timer.id, timer.name, timer.started_at, p.id, notice.resend)
+                    p.notify_service,
+                    timer_payload(timer.id, timer.name, timer.started_at, p.id, notice.resend, others),
                 )
         for text in effects.announce:
             for p in participants.values():
@@ -254,14 +268,16 @@ class ChoreNagCoordinator:
             return
         kind, chore_id, pid = parsed
 
-        def op(house: House, now: datetime) -> Effects | None:
+        def op(house: House, now: datetime) -> Any:
             try:
                 if kind == "done":
                     return house.complete(pid, chore_id, now)
+                if kind == "start":
+                    return house.start_chore(pid, chore_id, now)
                 if kind == "timer_stop":
                     return house.stop_timer(pid, chore_id, now)
                 return house.snooze(pid, now)
-            except (UnknownChore, UnknownParticipant, TimerError) as err:
+            except ChoreNagError as err:
                 _LOGGER.debug("Ignoring stale chore-nag action %s: %s", event.data.get("action"), err)
                 return None
 

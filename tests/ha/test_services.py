@@ -123,13 +123,13 @@ async def test_delete(hass, coordinator, ann):
 
 
 async def test_complete_with_participant(hass, coordinator, ann):
-    chore_id = await create(hass, ann)
+    chore_id = await create(hass, ann, points_per_minute=0)
     await call(hass, "complete", {"chore_id": chore_id, "participant": "person.bob"})
     assert coordinator.house.state.scores.points == {"person.bob": 30}
 
 
 async def test_complete_with_photo(hass, coordinator, ann):
-    chore_id = await create(hass, ann)
+    chore_id = await create(hass, ann, points_per_minute=0)
     photo = "2026-11/" + "a" * 32 + ".jpg"
     await call(hass, "complete", {"chore_id": chore_id, "photo_id": photo}, ann)
     assert coordinator.house.state.scores.points == {"person.ann": 36}
@@ -139,7 +139,7 @@ async def test_complete_with_photo(hass, coordinator, ann):
 
 
 async def test_complete_impossible_chore_allowed(hass, coordinator, ann):
-    chore_id = await create(hass, ann)
+    chore_id = await create(hass, ann, points_per_minute=0)
     await call(hass, "mark_impossible", {"chore_id": chore_id, "return_after": "1d", "reason": "no soap"}, ann)
     assert coordinator.house.state.chores[chore_id].status == "impossible"
     await call(hass, "complete", {"chore_id": chore_id}, ann)
@@ -188,3 +188,29 @@ async def test_services_removed_on_unload(hass, coordinator, config_entry):
     assert hass.services.has_service(DOMAIN, "complete")
     assert await hass.config_entries.async_unload(config_entry.entry_id)
     assert not hass.services.has_service(DOMAIN, "complete")
+
+
+async def test_points_per_minute_default_set_and_cleared(hass, coordinator, ann):
+    chore_id = await create(hass, ann)
+    chore = coordinator.house.state.chores[chore_id]
+    assert chore.points_per_minute is None and coordinator.house.is_timed(chore)
+    with pytest.raises(ServiceValidationError):
+        await call(hass, "complete", {"chore_id": chore_id}, ann)
+    await call(hass, "update_chore", {"chore_id": chore_id, "points_per_minute": 1.5}, ann)
+    assert chore.points_per_minute == 1.5
+    await call(hass, "update_chore", {"chore_id": chore_id, "points_per_minute": None}, ann)
+    assert chore.points_per_minute is None
+    await call(hass, "update_chore", {"chore_id": chore_id, "points": 0}, ann)
+    assert chore.points == 0
+
+
+async def test_start_join_and_stop_chore_together(hass, coordinator, ann):
+    chore_id = await create(hass, ann, points_per_minute=1)
+    response = await call(hass, "start_chore", {"chore_id": chore_id}, ann, return_response=True)
+    timer_id = response["timer_id"]
+    await call(hass, "join_timer", {"timer_id": timer_id, "participant": "person.bob"})
+    photo = "2026-11/" + "b" * 32 + ".jpg"
+    await call(hass, "stop_timer", {"timer_id": timer_id, "photo_id": photo, "participant": "person.bob"})
+    # no time passed: the 30 bonus split, +20% for the photo
+    assert coordinator.house.state.scores.points == {"person.ann": 18.0, "person.bob": 18.0}
+    assert coordinator.house.state.chores[chore_id].status == "not_due"

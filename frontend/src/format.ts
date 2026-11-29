@@ -132,6 +132,15 @@ function describeChanges(changes: unknown): string {
   return parts.join(", ");
 }
 
+/** The actor, or everyone on a shared timer ("Ann & Bob"). */
+function doers(e: FeedEntry, names: Record<string, string>): string {
+  const members = e.data?.members;
+  if (members && typeof members === "object" && Object.keys(members).length > 1) {
+    return joinNames(Object.keys(members), names);
+  }
+  return nameOf(e.actor, names);
+}
+
 export function feedLine(e: FeedEntry, names: Record<string, string>): string {
   const who = nameOf(e.actor, names);
   const what = e.chore_name ?? "a chore";
@@ -139,7 +148,8 @@ export function feedLine(e: FeedEntry, names: Record<string, string>): string {
   switch (e.kind) {
     case "chore_completed": {
       const pts = typeof d.points === "number" ? ` (+${formatPoints(d.points)} pts)` : "";
-      return `${who} completed ${what}${pts}`;
+      const mins = typeof d.minutes === "number" ? ` in ${minutesLabel(d.minutes)}` : "";
+      return `${doers(e, names)} completed ${what}${mins}${pts}`;
     }
     case "chore_impossible": {
       const reason = typeof d.reason === "string" && d.reason ? `: ${d.reason}` : "";
@@ -158,7 +168,7 @@ export function feedLine(e: FeedEntry, names: Record<string, string>): string {
     case "timed_chore": {
       const mins = typeof d.minutes === "number" ? ` for ${minutesLabel(d.minutes)}` : "";
       const pts = typeof d.points === "number" ? ` (+${formatPoints(d.points)} pts)` : "";
-      return `${who} did ${what}${mins}${pts}`;
+      return `${doers(e, names)} did ${what}${mins}${pts}`;
     }
     case "title_awarded": {
       const winners = Array.isArray(d.winners) ? (d.winners as string[]) : [];

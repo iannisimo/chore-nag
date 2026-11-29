@@ -4,19 +4,33 @@ import { formatPoints, minutesLabel } from "../format";
 import { define, haButton } from "../ha";
 import type { ChoreNagStore } from "../store";
 import { sharedStyles } from "../styles";
+import { choreById, choreRate } from "../chores";
 import type { State, Timer } from "../types";
 
+const minutesBetween = (from: string, to: Date) => Math.max(0, (to.getTime() - new Date(from).getTime()) / 60_000);
+
 export function elapsedMinutes(t: Timer, now: Date): number {
-  const end = t.ended_at ? new Date(t.ended_at) : now;
-  return Math.max(0, (end.getTime() - new Date(t.started_at).getTime()) / 60_000);
+  return minutesBetween(t.started_at, t.ended_at ? new Date(t.ended_at) : now);
 }
 
-export function timerPoints(state: State, minutes: number): number {
-  return Math.round(minutes * (state.settings.timer_points_per_minute ?? 0) * 100) / 100;
+export const isMember = (t: Timer, pid: string | null | undefined) => !!pid && t.members.some((m) => m.participant === pid);
+
+/**
+ * Points `pid` gets if the timer ends at `end`: their own minutes × rate, plus an equal share of
+ * the chore's bonus (only the bonus is scaled for early completion; photo bonus not included). Mirrors the backend.
+ */
+export function memberPoints(state: State, t: Timer, pid: string, end: Date): number {
+  const m = t.members.find((x) => x.participant === pid);
+  if (!m) return 0;
+  const chore = choreById(state, t.chore_id);
+  const rate = chore ? choreRate(state, chore) : (state.settings.timer_points_per_minute ?? 0);
+  const share = chore ? chore.points / t.members.length : 0;
+  const fraction = chore && chore.status === "not_due" ? chore.early_fraction : 1;
+  return Math.round((minutesBetween(m.joined_at, end) * rate + share * fraction) * 100) / 100;
 }
 
 export function myRunningTimer(state: State | null): Timer | undefined {
-  return state?.timers?.find((t) => t.participant === state.me && t.ended_at === null);
+  return state?.timers?.find((t) => t.ended_at === null && isMember(t, state.me));
 }
 
 /** Past timed-chore names for the start field's suggestions, most recent first. */
@@ -31,7 +45,7 @@ export function timerNameSuggestions(store: ChoreNagStore): string[] {
 const hhmm = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
 /**
- * Start an ad-hoc timed chore (name required) or see/stop the running one.
+ * Start an ad-hoc timed chore (name required), see/stop/leave the running one, or join someone else's.
  * Stop dispatches `open-timer` ({ id }) so the host can show the end-time screen.
  */
 export class ChoreNagTimerCard extends LitElement {
@@ -100,6 +114,12 @@ export class ChoreNagTimerCard extends LitElement {
     if (ok) this._name = "";
   }
 
+  private async join(t: Timer) {
+    this._busy = true;
+    await this.store.run(() => api.joinTimer(this.store.hass, t.id));
+    this._busy = false;
+  }
+
   private async cancel(t: Timer) {
     this._confirmCancel = false;
     this._busy = true;
@@ -111,20 +131,23 @@ export class ChoreNagTimerCard extends LitElement {
     this.dispatchEvent(new CustomEvent("open-timer", { detail: { id }, bubbles: true, composed: true }));
   }
 
-  private renderMine(state: State, t: Timer): TemplateResult {
+  private renderMine(state: State, t: Timer, names: Record<string, string>): TemplateResult {
     const mins = elapsedMinutes(t, this.now);
+    const others = t.members.filter((m) => m.participant !== state.me).map((m) => names[m.participant] ?? m.participant);
+    const leaves = t.members.length > 1;
     return html`<div class="row" data-timer-id=${t.id} data-mine>
       <div class="row-main">
         <div class="line1">${t.name}</div>
         <div class="line2">
-          started ${hhmm(t.started_at)} · ${minutesLabel(mins)} · +${formatPoints(timerPoints(state, mins))} pts so far
+          started ${hhmm(t.started_at)} · ${minutesLabel(mins)}${others.length ? ` · with ${others.join(" & ")}` : ""} ·
+          +${formatPoints(memberPoints(state, t, state.me!, this.now))} pts so far
         </div>
       </div>
       <div class="actions">
         ${this._confirmCancel
-          ? html`${haButton("Discard", () => this.cancel(t), { action: "timer-cancel-confirm", destructive: true, disabled: this._busy })}
+          ? html`${haButton(leaves ? "Leave" : "Discard", () => this.cancel(t), { action: "timer-cancel-confirm", destructive: true, disabled: this._busy })}
             ${haButton("Keep", () => (this._confirmCancel = false), { action: "timer-cancel-keep" })}`
-          : html`${haButton("Cancel", () => (this._confirmCancel = true), { action: "timer-cancel", disabled: this._busy })}
+          : html`${haButton(leaves ? "Leave" : "Cancel", () => (this._confirmCancel = true), { action: "timer-cancel", disabled: this._busy })}
             ${haButton("Stop", () => this.openTimer(t.id), { action: "timer-stop", id: t.id, primary: true, disabled: this._busy })}`}
       </div>
     </div>`;
@@ -160,20 +183,29 @@ export class ChoreNagTimerCard extends LitElement {
     if (!state) return nothing;
     const names = Object.fromEntries(state.participants.map((p) => [p.id, p.name]));
     const mine = myRunningTimer(state);
-    const others = (state.timers ?? []).filter((t) => t.ended_at === null && t.participant !== state.me);
+    const others = (state.timers ?? []).filter((t) => t.ended_at === null && !isMember(t, state.me));
     if (this.readOnly && others.length === 0) return nothing;
+    const canJoin = !this.readOnly && !!state.me && !mine;
 
     const body = html`
       ${this.bare
         ? html`<div class="section-title">Timed chore</div>`
         : html`<h2 class="card-header">Timed chore</h2>`}
-      ${this.readOnly ? nothing : mine ? this.renderMine(state, mine) : this.renderStart()}
+      ${this.readOnly ? nothing : mine ? this.renderMine(state, mine, names) : this.renderStart()}
       ${others.map(
         (t) => html`<div class="row" data-timer-id=${t.id}>
           <div class="row-main">
-            <div class="line1">${names[t.participant] ?? t.participant}: ${t.name}</div>
+            <div class="line1">${t.members.map((m) => names[m.participant] ?? m.participant).join(" & ")}: ${t.name}</div>
             <div class="line2">started ${hhmm(t.started_at)} · ${minutesLabel(elapsedMinutes(t, this.now))}</div>
           </div>
+          ${canJoin
+            ? haButton("Join", () => this.join(t), {
+                action: "timer-join",
+                id: t.id,
+                label: `Join: ${t.name}`,
+                disabled: this._busy,
+              })
+            : nothing}
         </div>`,
       )}
     `;

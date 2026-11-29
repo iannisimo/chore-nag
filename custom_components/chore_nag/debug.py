@@ -130,7 +130,10 @@ def debug_info(coordinator: ChoreNagCoordinator) -> dict[str, Any]:
             "due_at": dt_to(c.due_at),
             "next_nag_at": dt_to(c.nag.next_nag_at),
             "last_recipient": c.nag.last_recipient,
-            "last_acted": c.nag.last_acted,
+            "pending": [
+                {"participant": pid, "deadline": dt_to(p.deadline), "remind_at": dt_to(p.remind_at)}
+                for pid, p in c.nag.pending.items()
+            ],
         }
         for c in house.state.chores.values()
     ]

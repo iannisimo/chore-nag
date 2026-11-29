@@ -93,6 +93,10 @@ export function makeChore(over: Partial<Chore> & { id: string; name: string }): 
     last_recipient: null,
     early_fraction: 1,
     leeway_hours: 24,
+    points_per_minute: 0, // untimed unless a test says otherwise
+    timed: false,
+    timer_id: null,
+    pending_nags: [],
     ...over,
   };
 }

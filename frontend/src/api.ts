@@ -91,9 +91,21 @@ export function startTimer(hass: HomeAssistant, name: string): Promise<void> {
   return call(hass, "start_timer", { name });
 }
 
-/** `endedAt` omitted = now. */
-export function stopTimer(hass: HomeAssistant, timerId: string, endedAt?: Date): Promise<void> {
-  return call(hass, "stop_timer", endedAt ? { timer_id: timerId, ended_at: endedAt.toISOString() } : { timer_id: timerId });
+/** Start a timed chore, or join whoever is already on it. */
+export function startChore(hass: HomeAssistant, choreId: string): Promise<void> {
+  return call(hass, "start_chore", { chore_id: choreId });
+}
+
+export function joinTimer(hass: HomeAssistant, timerId: string): Promise<void> {
+  return call(hass, "join_timer", { timer_id: timerId });
+}
+
+/** `endedAt` omitted = now. Stops it for everyone on it. */
+export function stopTimer(hass: HomeAssistant, timerId: string, endedAt?: Date, photoId?: string): Promise<void> {
+  const data: Record<string, unknown> = { timer_id: timerId };
+  if (endedAt) data.ended_at = endedAt.toISOString();
+  if (photoId) data.photo_id = photoId;
+  return call(hass, "stop_timer", data);
 }
 
 export function setTimerEnd(hass: HomeAssistant, timerId: string, endedAt: Date): Promise<void> {

@@ -269,7 +269,8 @@ describe("chore editor", () => {
     const { el, hass } = await mountView("chore-nag-chore-editor");
     click(deepQuery(el, '[data-action="add"]'));
     await settle(el);
-    setInput(el, "input[name=points]", "0");
+    setInput(el, "input[name=points]", "-1");
+    setInput(el, "input[name=points_per_minute]", "-2");
     setInput(el, "input[name=interval_days]", "0");
     await settle(el);
     click(deepQuery(el, '[data-action="save"]'));
@@ -277,8 +278,38 @@ describe("chore editor", () => {
     expect(hass.serviceCalls).toEqual([]);
     const text = deepText(el);
     expect(text).toContain("Enter a name.");
-    expect(text).toContain("Points must be a whole number of at least 1.");
+    expect(text).toContain("Must be a whole number, 0 or more.");
+    expect(text).toContain("Must be 0 or more, or empty.");
     expect(text).toContain("Must be more than 0.");
+  });
+
+  it("points per minute: empty is the default, 0 is untimed, cleared sends null", async () => {
+    const { el, hass } = await mountView("chore-nag-chore-editor");
+    click(deepQuery(el, '[data-action="add"]'));
+    await settle(el);
+    setInput(el, "input[name=name]", "Garage");
+    setInput(el, "input[name=points]", "0");
+    setInput(el, "input[name=interval_days]", "30");
+    await settle(el);
+    expect(deepText(el)).toContain("0.5 pts per minute");
+    click(deepQuery(el, '[data-action="save"]'));
+    await settle(el);
+    const created = hass.serviceCalls.at(-1)!.data as Record<string, unknown>;
+    expect(created.points).toBe(0);
+    expect("points_per_minute" in created).toBe(false);
+
+    click(deepQuery(el, '[data-action="edit"][data-id="bathroom"]')); // fixture: untimed (0)
+    await settle(el);
+    expect(deepQuery<HTMLInputElement>(el, "input[name=points_per_minute]")!.value).toBe("0");
+    setInput(el, "input[name=points_per_minute]", "");
+    await settle(el);
+    click(deepQuery(el, '[data-action="save"]'));
+    await settle(el);
+    expect(hass.serviceCalls.at(-1)).toEqual({
+      domain: "chore_nag",
+      service: "update_chore",
+      data: { chore_id: "bathroom", points_per_minute: null },
+    });
   });
 
   it("edits only changed fields", async () => {

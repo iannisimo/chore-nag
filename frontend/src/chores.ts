@@ -1,6 +1,6 @@
 // Pure selectors over State used by several views.
 import { formatPoints, relativeTime } from "./format";
-import type { Chore, ReturnAfter, State } from "./types";
+import type { Chore, PendingNag, ReturnAfter, State, Timer } from "./types";
 
 const ts = (iso: string | null) => (iso ? new Date(iso).getTime() : Number.POSITIVE_INFINITY);
 
@@ -30,9 +30,54 @@ export function parentName(state: State | null, chore: Chore): string | undefine
   return choreById(state, chore.schedule.parent_id)?.name;
 }
 
-/** Points a completion would earn right now (without photo bonus). */
+/** Bonus a completion would earn right now (without photo bonus or time points). */
 export function currentPoints(chore: Chore): number {
   return chore.points * (chore.status === "not_due" ? chore.early_fraction : 1);
+}
+
+/** Points per minute of a timed chore (0 = not timed). */
+export function choreRate(state: State | null, chore: Chore): number {
+  return chore.points_per_minute ?? state?.settings.timer_points_per_minute ?? 0;
+}
+
+/** "30 pts" or, timed, "0.5 pts/min + 30" (bonus scaled for early completion when `now`). */
+export function pointsLabel(state: State | null, chore: Chore, current = false): string {
+  const bonus = current ? currentPoints(chore) : chore.points;
+  if (!chore.timed) return `${formatPoints(bonus)} pts`;
+  const rate = `${formatPoints(choreRate(state, chore))} pts/min`;
+  return bonus > 0 ? `${rate} + ${formatPoints(bonus)}` : rate;
+}
+
+/** The running timer of a chore, if someone is working on it. */
+export function choreTimer(state: State | null, chore: Chore): Timer | undefined {
+  if (!chore.timer_id) return undefined;
+  return state?.timers?.find((t) => t.id === chore.timer_id);
+}
+
+export function myPendingNag(state: State | null, chore: Chore): PendingNag | undefined {
+  return state?.me ? chore.pending_nags?.find((n) => n.participant === state.me) : undefined;
+}
+
+/** "21:30" today, "Tue 09:00" another day. */
+export function untilLabel(iso: string, now: Date = new Date()): string {
+  const d = new Date(iso);
+  const time = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return d.toDateString() === now.toDateString() ? time : `${d.toLocaleDateString([], { weekday: "short" })} ${time}`;
+}
+
+/** "Ann & Bob on it" / "you have until 21:30" / null. */
+export function progressLabel(state: State | null, chore: Chore, now: Date = new Date()): string | null {
+  const t = choreTimer(state, chore);
+  if (t) {
+    const names = t.members.map((m) => (m.participant === state?.me ? "you" : nameIn(state, m.participant)));
+    return `${names.join(" & ")} on it`;
+  }
+  const mine = myPendingNag(state, chore);
+  return mine ? `you have until ${untilLabel(mine.deadline, now)}` : null;
+}
+
+function nameIn(state: State | null, pid: string): string {
+  return state?.participants.find((p) => p.id === pid)?.name ?? pid;
 }
 
 export function photoBonusLabel(state: State | null): string {

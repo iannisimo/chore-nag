@@ -4,7 +4,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from custom_components.chore_nag.core import Chore, Participant, Recurring, Settings, new_state
+from custom_components.chore_nag.core import Chore, Participant, PendingNag, Recurring, Settings, new_state
 from custom_components.chore_nag.core.house import ChoreSpec, House
 
 TZ = ZoneInfo("Europe/Rome")
@@ -18,8 +18,19 @@ def participants() -> list[Participant]:
     ]
 
 
-def recurring(house: House, t: datetime, name: str = "Bathroom", points: int = 30, days: float = 7) -> Chore:
-    return house.create_chore("person.a", ChoreSpec(name=name, points=points, schedule=Recurring(timedelta(days=days))), t)
+def recurring(
+    house: House, t: datetime, name: str = "Bathroom", points: int = 30, days: float = 7, rate: float | None = 0
+) -> Chore:
+    """A recurring chore; untimed (just marked done) unless `rate` is given (None = the default rate)."""
+    spec = ChoreSpec(name=name, points=points, schedule=Recurring(timedelta(days=days)), points_per_minute=rate)
+    return house.create_chore("person.a", spec, t)
+
+
+def pend(chore: Chore, pid: str, t: datetime) -> None:
+    """Give `pid` an unanswered nag for `chore`, sent at `t`."""
+    chore.nag.last_recipient = pid
+    chore.nag.last_sent_at = t
+    chore.nag.pending[pid] = PendingNag(sent_at=t, deadline=t + chore.leeway / 2, remind_at=t + chore.leeway / 4)
 
 
 @pytest.fixture

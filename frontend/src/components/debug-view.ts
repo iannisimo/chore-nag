@@ -135,8 +135,9 @@ export class ChoreNagDebugView extends LitElement {
               const parts = [c.status === "not_due" ? "not due" : c.status];
               if (c.status === "not_due" && c.due_at) parts.push(`due ${this.when(c.due_at)}`);
               if (c.status === "due") parts.push(`next nag ${c.next_nag_at ? this.when(c.next_nag_at) : "waiting for someone eligible"}`);
-              if (c.last_recipient)
-                parts.push(`last nagged ${names[c.last_recipient] ?? c.last_recipient}${c.last_acted ? "" : " (no reaction yet)"}`);
+              if (c.last_recipient) parts.push(`last nagged ${names[c.last_recipient] ?? c.last_recipient}`);
+              for (const p of c.pending ?? [])
+                parts.push(`${names[p.participant] ?? p.participant} has until ${this.when(p.deadline)}${p.remind_at ? `, reminder ${this.when(p.remind_at)}` : ""}`);
               return html`<div class="row" data-debug-chore=${c.id}>
                 <div class="row-main">
                   <div class="line1">${c.name}</div>

@@ -15,8 +15,8 @@ const info: DebugInfo = {
     { id: "person.bob", name: "Bob", eligible: false, reasons: ["not home (not_home)"], last_nagged_at: null },
   ],
   chores: [
-    { id: "bathroom", name: "Bathroom", status: "due", due_at: null, next_nag_at: null, last_recipient: null, last_acted: true },
-    { id: "washing", name: "Washing", status: "not_due", due_at: null, next_nag_at: null, last_recipient: null, last_acted: true },
+    { id: "bathroom", name: "Bathroom", status: "due", due_at: null, next_nag_at: null, last_recipient: null, pending: [] },
+    { id: "washing", name: "Washing", status: "not_due", due_at: null, next_nag_at: null, last_recipient: null, pending: [] },
   ],
   undoable: ["washing"],
 };

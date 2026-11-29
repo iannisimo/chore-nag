@@ -56,7 +56,15 @@ class DueChoresTodo(ChoreNagEntity, TodoListEntity):
         if actor is None:
             raise ServiceValidationError(NOT_PARTICIPANT)
         chore_id = item.uid
+
+        def op(house, now):
+            # A timed chore is ticked off by stopping its timer, if you're on it.
+            timer = house.chore_timer(chore_id)
+            if timer is not None and actor in timer.members:
+                return house.stop_timer(actor, timer.id, now)
+            return house.complete(actor, chore_id, now)
+
         try:
-            await self.coordinator.async_run(lambda h, now: h.complete(actor, chore_id, now))
+            await self.coordinator.async_run(op)
         except ChoreNagError as err:
             raise ServiceValidationError(str(err) or type(err).__name__) from err

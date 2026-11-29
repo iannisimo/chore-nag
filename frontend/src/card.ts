@@ -1,5 +1,5 @@
 import { LitElement, css, html, nothing } from "lit";
-import { dueChores, dueLabel, subline } from "./chores";
+import { dueChores, dueLabel, pointsLabel, subline } from "./chores";
 import "./components/timer-card";
 import { formatInitiative, formatPoints, leaderboard } from "./format";
 import { define, haAlert, haButton } from "./ha";
@@ -154,7 +154,7 @@ export class ChoreNagCard extends LitElement {
                       }}
                     >
                       <div class="line1">${c.name}</div>
-                      <div class="line2">${subline(c.area, dueLabel(c, now), `${formatPoints(c.points)} pts`)}</div>
+                      <div class="line2">${subline(c.area, dueLabel(c, now), pointsLabel(state, c))}</div>
                     </div>
                     ${readOnly
                       ? nothing

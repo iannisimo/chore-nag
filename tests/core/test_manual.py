@@ -12,7 +12,7 @@ A = {"person.a"}
 
 
 def manual(house, t, name="Load dishwasher", points=10):
-    return house.create_chore("person.a", ChoreSpec(name=name, points=points, schedule=Manual()), t)
+    return house.create_chore("person.a", ChoreSpec(name=name, points=points, schedule=Manual(), points_per_minute=0), t)
 
 
 def test_never_due_on_its_own(house, t0):
@@ -26,7 +26,7 @@ def test_never_due_on_its_own(house, t0):
 def test_complete_earns_full_points_and_triggers_child(house, t0):
     parent = manual(house, t0)
     child = house.create_chore(
-        "person.a", ChoreSpec(name="Unload dishwasher", points=10, schedule=Triggered(timedelta(hours=5), parent.id)), t0
+        "person.a", ChoreSpec(name="Unload dishwasher", points=10, schedule=Triggered(timedelta(hours=5), parent.id), points_per_minute=0), t0
     )
     now = t0 + timedelta(hours=1)
     house.complete("person.b", parent.id, now)

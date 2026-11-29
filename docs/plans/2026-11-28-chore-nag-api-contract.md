@@ -17,7 +17,8 @@ type Schedule =
 type NagWindow = { weekdays: number[]; start: string; end: string };   // 0=Mon, "HH:MM" local
 
 type Chore = {
-  id: string; name: string; area: string | null; points: number;
+  id: string; name: string; area: string | null;
+  points: number;                    // bonus (>= 0): on top of time points if timed; split between everyone on it
   schedule: Schedule; nag_window: NagWindow | null;
   status: "not_due" | "due" | "impossible";
   due_at: string | null; last_completed_at: string | null;
@@ -25,9 +26,19 @@ type Chore = {
   last_recipient: string | null;
   early_fraction: number;            // fraction of points a completion would earn right now
   leeway_hours: number;              // how long after due it's still fine (default 24); sets the nag rate
+  points_per_minute: number | null;  // null = settings.timer_points_per_minute; 0 = not timed (just marked done)
+  timed: boolean;                    // started/stopped (start_chore / stop_timer) rather than `complete`
+  timer_id: string | null;           // running timer: someone is on it (no nags meanwhile)
+  pending_nags: { participant: string; sent_at: string; deadline: string }[];  // unanswered; deadline = sent + leeway/2
 };
 
-type Timer = { id: string; participant: string; name: string; started_at: string; ended_at: string | null; points: number };
+type Timer = {
+  id: string; participant: string;   // who started it (or the earliest remaining member)
+  chore_id: string | null;           // null = ad-hoc
+  name: string; started_at: string; ended_at: string | null;
+  points: number;                    // total for everyone
+  members: { participant: string; joined_at: string; points: number }[];
+};
 // running (ended_at null) and this month's stopped ones (end time still editable)
 
 type Scores = { month: string; points: Record<string, number>; initiative: Record<string, number> };
@@ -66,19 +77,23 @@ The acting participant is resolved from the calling HA user; `participant` (a `p
 
 | service | data |
 |---|---|
-| `create_chore` | `name`, `points`, `area?`, `schedule_type: "recurring"\|"triggered"\|"manual"`, `interval_days?`, `delay_hours?`, `parent_id?`, `nag_window?: NagWindow`, `leeway_hours?` (default 24) |
+| `create_chore` | `name`, `points` (bonus, >= 0), `area?`, `schedule_type: "recurring"\|"triggered"\|"manual"`, `interval_days?`, `delay_hours?`, `parent_id?`, `nag_window?: NagWindow`, `leeway_hours?` (default 24), `points_per_minute?` (null/absent = default, 0 = untimed) |
 | `update_chore` | `chore_id` + any field of `create_chore` (`nag_window: null` removes it) |
 | `delete_chore` | `chore_id` |
-| `complete` | `chore_id`, `photo_id?`, `participant?` |
+| `complete` | `chore_id`, `photo_id?`, `participant?` — untimed chores only |
 | `mark_impossible` | `chore_id`, `return_after: "1d"\|"3d"\|"1w"\|"after_parent"`, `reason?`, `participant?` |
 | `snooze` | `participant?` |
 | `make_due` | `chore_id` |
-| `start_timer` | `name` (required), `participant?` → response `{ timer_id }`; one running per person |
-| `stop_timer` | `timer_id`, `ended_at?` (ISO, default now; not before start, not in future), `participant?` |
-| `set_timer_end` | `timer_id`, `ended_at`, `participant?` — stopped timers of the current month; points recomputed |
-| `cancel_timer` | `timer_id`, `participant?` — running only; no points |
+| `start_chore` | `chore_id`, `participant?` → response `{ timer_id }`; timed chores; joins the running timer if there is one; answers all pending nags for it |
+| `start_timer` | `name` (required), `participant?` → response `{ timer_id }`; ad-hoc; one running timer per person (started or joined) |
+| `join_timer` | `timer_id`, `participant?` — running only |
+| `stop_timer` | `timer_id`, `ended_at?` (ISO, default now; not before the last join, not in future), `photo_id?`, `participant?` — any member; stops it for everyone; a chore's timer completes the chore |
+| `set_timer_end` | `timer_id`, `ended_at`, `participant?` — any member; stopped timers of the current month; everyone's points recomputed |
+| `cancel_timer` | `timer_id`, `participant?` — running only; leaves without points; the last one out discards it (nags resume) |
 
-Timed chores: points = minutes × `timer_points_per_minute`, +1 initiative on stop. Feed `kind: "timed_chore"`, `chore_name` = timer name, `data: { timer_id, minutes, points, initiative }`. Notification tag `chore_nag_timer_<id>`, action `CHORE_NAG_TIMER_STOP::<id>::<pid>`, URI `/chore-nag?timer=<id>` opens the end screen.
+Timed chores: each member gets `(own minutes × rate + bonus / members × early_fraction) × (1 + photo_bonus if photo)`; rate = the chore's `points_per_minute` or the default; ad-hoc: default rate, no bonus, +1 initiative each. Configured chores: initiative as for `complete`, per member. Feed: ad-hoc `kind: "timed_chore"`, chore `kind: "chore_completed"`; `data: { timer_id, minutes, points, initiative, members: { [pid]: { points, initiative } }, photo_id? }`. Notification tag `chore_nag_timer_<id>`, action `CHORE_NAG_TIMER_STOP::<id>::<pid>`, URI `/chore-nag?timer=<id>` opens the end screen.
+
+Nags: message "… You have until HH:MM to start it" (timed: action `CHORE_NAG_START::<chore>::<pid>`) or "… to do it" (`CHORE_NAG_DONE`). A reminder ("Reminder: …", same tag) at sent + leeway/4, after quiet hours if needed. At sent + leeway/2 an unanswered nag is a skip (−skip_penalty, notification cleared). Other housemates can be nagged meanwhile (not the one with a pending nag). Starting, completing, marking impossible or deleting the chore withdraws all pending nags without skips; snoozing withdraws your own (snooze penalty).
 
 Errors surface as HA `ServiceValidationError` with a human-readable message.
 
@@ -99,8 +114,8 @@ Errors surface as HA `ServiceValidationError` with a human-readable message.
 
 Enabled by the `debug` option (integration settings). `State.settings.debug: boolean`.
 
-- WS `chore_nag/debug_info` → `{ now, next_wakeup, participants: [{id, name, eligible, reasons: string[], last_nagged_at}], chores: [{id, name, status, due_at, next_nag_at, last_recipient, last_acted}], undoable: string[] }`; error code `debug_off` when disabled.
+- WS `chore_nag/debug_info` → `{ now, next_wakeup, participants: [{id, name, eligible, reasons: string[], last_nagged_at}], chores: [{id, name, status, due_at, next_nag_at, last_recipient, pending: [{participant, deadline, remind_at}]}], undoable: string[] }`; error code `debug_off` when disabled.
 - Services (refused with "Debug mode is off" when disabled), all with real game effects:
-  - `debug_nag_now`: `chore_id`, `participant` — nag now, ignoring presence/availability/quiet hours/windows/gap; makes the chore due if needed; an unacted previous nag counts as a skip.
+  - `debug_nag_now`: `chore_id`, `participant` — nag now, ignoring presence/availability/quiet hours/windows/gap; makes the chore due if needed; the recipient gets the usual deadline.
   - `debug_undo_completion`: `chore_id` — revert the latest completion recorded while debug was on (in memory; lost on restart or entry reload).
   - `debug_rollover` — award the current month's titles now and reset scores.

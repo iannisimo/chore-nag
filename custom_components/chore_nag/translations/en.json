@@ -29,7 +29,7 @@
           "skip_penalty": "Initiative lost per skipped nag",
           "snooze_penalty": "Initiative lost per snooze",
           "snooze_minutes": "Snooze duration",
-          "timer_points_per_minute": "Points per minute for timed chores",
+          "timer_points_per_minute": "Default points per minute for timed chores",
           "skips_in_feed": "Show skips in the main feed",
           "debug": "Debug mode (adds debug actions to the panel; actions affect the game for real)",
           "availability_options": "Availability options"
@@ -71,8 +71,8 @@
           "description": "Name of the chore."
         },
         "points": {
-          "name": "Points",
-          "description": "Points earned by doing the chore."
+          "name": "Bonus",
+          "description": "Points for doing the chore, on top of time points for timed chores (split between everyone who did it together)."
         },
         "area": {
           "name": "Area",
@@ -101,6 +101,10 @@
         "leeway_hours": {
           "name": "Leeway",
           "description": "Hours after the chore is due that it's still fine (default 24). Nags come at a steady random rate so there is a set chance (default 75%) of at least one nag within the leeway."
+        },
+        "points_per_minute": {
+          "name": "Points per minute",
+          "description": "Timed chores: points per minute of work, for each person on it. Empty/null: the default from the settings. 0: not timed (just marked done)."
         },
         "participant": {
           "name": "Participant",
@@ -121,8 +125,8 @@
           "description": "Name of the chore."
         },
         "points": {
-          "name": "Points",
-          "description": "Points earned by doing the chore."
+          "name": "Bonus",
+          "description": "Points for doing the chore, on top of time points for timed chores (split between everyone who did it together)."
         },
         "area": {
           "name": "Area",
@@ -151,6 +155,10 @@
         "leeway_hours": {
           "name": "Leeway",
           "description": "Hours after the chore is due that it's still fine (default 24). Nags come at a steady random rate so there is a set chance (default 75%) of at least one nag within the leeway."
+        },
+        "points_per_minute": {
+          "name": "Points per minute",
+          "description": "Timed chores: points per minute of work, for each person on it. Empty/null: the default from the settings. 0: not timed (just marked done)."
         },
         "participant": {
           "name": "Participant",
@@ -246,9 +254,37 @@
         }
       }
     },
+    "start_chore": {
+      "name": "Start chore",
+      "description": "Start a timed chore (or join whoever is already doing it). Answers any nag for it.",
+      "fields": {
+        "chore_id": {
+          "name": "Chore",
+          "description": "Id of the chore."
+        },
+        "participant": {
+          "name": "Participant",
+          "description": "Act as this person instead of the calling user."
+        }
+      }
+    },
+    "join_timer": {
+      "name": "Join timed chore",
+      "description": "Work on a running timed chore together: everyone gets their own time points and the bonus is split.",
+      "fields": {
+        "timer_id": {
+          "name": "Timer",
+          "description": "Id of the timed chore (from the state)."
+        },
+        "participant": {
+          "name": "Participant",
+          "description": "Act as this person instead of the calling user."
+        }
+      }
+    },
     "stop_timer": {
       "name": "Stop timed chore",
-      "description": "Stop a running timed chore and credit its points.",
+      "description": "Stop a running timed chore for everyone on it and credit their points. A configured chore is completed.",
       "fields": {
         "timer_id": {
           "name": "Timer",
@@ -256,7 +292,11 @@
         },
         "ended_at": {
           "name": "End time",
-          "description": "When you actually finished (default now). Not before the start, not in the future."
+          "description": "When you actually finished (default now). Not before anyone joined, not in the future."
+        },
+        "photo_id": {
+          "name": "Photo",
+          "description": "Optional photo proof (from the upload endpoint) for the photo bonus."
         },
         "participant": {
           "name": "Participant",
@@ -266,7 +306,7 @@
     },
     "set_timer_end": {
       "name": "Change timed chore end",
-      "description": "Correct the end time of a stopped timed chore this month; points are recomputed.",
+      "description": "Correct the end time of a stopped timed chore this month; everyone's points are recomputed.",
       "fields": {
         "timer_id": {
           "name": "Timer",
@@ -284,7 +324,7 @@
     },
     "cancel_timer": {
       "name": "Cancel timed chore",
-      "description": "Discard a running timed chore without points.",
+      "description": "Leave a running timed chore without points. The last person to leave discards it.",
       "fields": {
         "timer_id": {
           "name": "Timer",

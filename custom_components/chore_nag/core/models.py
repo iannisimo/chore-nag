@@ -57,11 +57,20 @@ class Impossible:
 
 
 @dataclass
+class PendingNag:
+    """A nag its recipient hasn't acted on yet. Not started (or done) by `deadline` = skipped."""
+
+    sent_at: datetime
+    deadline: datetime  # sent_at + leeway / 2, shown as "you have until ..."
+    remind_at: datetime | None  # halfway to the deadline; None once the reminder went out
+
+
+@dataclass
 class NagState:
     next_nag_at: datetime | None = None
     last_recipient: str | None = None
     last_sent_at: datetime | None = None
-    last_acted: bool = True
+    pending: dict[str, PendingNag] = field(default_factory=dict)
     nagged_since_due: set[str] = field(default_factory=set)
 
 
@@ -75,6 +84,8 @@ class Chore:
     area: str | None = None
     nag_window: NagWindow | None = None
     leeway: timedelta = DEFAULT_LEEWAY
+    # None: the default rate from Settings; 0: not timed (just marked done); > 0: own rate.
+    points_per_minute: float | None = None
     status: ChoreStatus = "not_due"
     due_at: datetime | None = None
     last_completed_at: datetime | None = None
@@ -130,21 +141,44 @@ TIMER_RESEND = timedelta(minutes=3)
 
 
 @dataclass
+class Member:
+    """Someone working on a timer: time points count from `joined_at` to the timer's end."""
+
+    joined_at: datetime
+    points: float = 0.0
+    initiative: float = 0.0
+
+
+@dataclass
 class Timer:
-    """An ad-hoc timed chore. Kept after stopping (end time editable) until the month rolls over."""
+    """A timed chore in progress (or done): a configured chore (`chore_id`) or an ad-hoc one.
+
+    Others can join a running timer; ending it ends it for everyone. Kept after stopping
+    (end time editable) until the month rolls over.
+    """
 
     id: str
-    participant: str
+    participant: str  # who started it (or, after they left, the earliest remaining member)
     name: str
     started_at: datetime
+    chore_id: str | None = None
+    members: dict[str, Member] = field(default_factory=dict)
     ended_at: datetime | None = None
-    points: float = 0.0
+    photo_id: str | None = None
+    # Fixed when stopped, so a later end-time correction uses the same terms.
+    rate: float = 0.0  # points per minute
+    bonus: float = 0.0  # split between members
+    fraction: float = 1.0  # early-completion fraction of a recurring chore (scales the bonus only)
     next_notify_at: datetime | None = None  # running only: next silent re-send of the notification
     last_notified_at: datetime | None = None
 
     @property
     def running(self) -> bool:
         return self.ended_at is None
+
+    @property
+    def points(self) -> float:
+        return round(sum(m.points for m in self.members.values()), 2)
 
 
 @dataclass
@@ -167,7 +201,7 @@ class Settings:
     skip_penalty: float = 1.0
     snooze_penalty: float = 0.5
     snooze_duration: timedelta = timedelta(minutes=30)
-    timer_points_per_minute: float = 0.5
+    timer_points_per_minute: float = 0.5  # default rate for timed chores
     retention: timedelta = timedelta(days=365)
 
 
@@ -182,6 +216,7 @@ class ReturnAfter(StrEnum):
 class Nag:
     chore_id: str
     participant_id: str
+    reminder: bool = False
 
 
 @dataclass(frozen=True)

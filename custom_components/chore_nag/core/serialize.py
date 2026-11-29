@@ -17,6 +17,8 @@ from .models import (
     NagWindow,
     Participant,
     Manual,
+    Member,
+    PendingNag,
     Recurring,
     Schedule,
     Scores,
@@ -127,17 +129,33 @@ def _nag_to(n: NagState) -> dict[str, Any]:
         "next_nag_at": dt_to(n.next_nag_at),
         "last_recipient": n.last_recipient,
         "last_sent_at": dt_to(n.last_sent_at),
-        "last_acted": n.last_acted,
+        "pending": {
+            pid: {"sent_at": dt_to(p.sent_at), "deadline": dt_to(p.deadline), "remind_at": dt_to(p.remind_at)}
+            for pid, p in n.pending.items()
+        },
         "nagged_since_due": sorted(n.nagged_since_due),
     }
 
 
-def _nag_from(d: dict[str, Any]) -> NagState:
+def _nag_from(d: dict[str, Any], leeway: timedelta) -> NagState:
+    if "pending" in d:
+        pending = {
+            pid: PendingNag(
+                sent_at=dt_from(p["sent_at"]), deadline=dt_from(p["deadline"]), remind_at=dt_from(p.get("remind_at"))
+            )
+            for pid, p in d["pending"].items()
+        }
+    else:
+        # Before deadlines: an unacted last nag becomes pending until half the leeway after it was sent.
+        pending = {}
+        last, sent = d.get("last_recipient"), dt_from(d.get("last_sent_at"))
+        if last is not None and sent is not None and not d.get("last_acted", True):
+            pending[last] = PendingNag(sent_at=sent, deadline=sent + leeway / 2, remind_at=None)
     return NagState(
         next_nag_at=dt_from(d.get("next_nag_at")),
         last_recipient=d.get("last_recipient"),
         last_sent_at=dt_from(d.get("last_sent_at")),
-        last_acted=bool(d.get("last_acted", True)),
+        pending=pending,
         nagged_since_due=set(d.get("nagged_since_due", [])),
     )
 
@@ -152,6 +170,7 @@ def _chore_to(c: Chore) -> dict[str, Any]:
         "area": c.area,
         "nag_window": window_to_dict(c.nag_window),
         "leeway": td_to(c.leeway),
+        "points_per_minute": c.points_per_minute,
         "status": c.status,
         "due_at": dt_to(c.due_at),
         "last_completed_at": dt_to(c.last_completed_at),
@@ -161,6 +180,7 @@ def _chore_to(c: Chore) -> dict[str, Any]:
 
 
 def _chore_from(d: dict[str, Any]) -> Chore:
+    leeway = td_from(d["leeway"]) if "leeway" in d else DEFAULT_LEEWAY
     return Chore(
         id=d["id"],
         name=d["name"],
@@ -169,12 +189,13 @@ def _chore_from(d: dict[str, Any]) -> Chore:
         created_at=dt_from(d["created_at"]),
         area=d.get("area"),
         nag_window=window_from_dict(d.get("nag_window")),
-        leeway=td_from(d["leeway"]) if "leeway" in d else DEFAULT_LEEWAY,
+        leeway=leeway,
+        points_per_minute=d.get("points_per_minute"),
         status=d.get("status", "not_due"),
         due_at=dt_from(d.get("due_at")),
         last_completed_at=dt_from(d.get("last_completed_at")),
         impossible=_impossible_from(d.get("impossible")),
-        nag=_nag_from(d.get("nag", {})),
+        nag=_nag_from(d.get("nag", {}), leeway),
     )
 
 
@@ -200,6 +221,58 @@ def _participant_from(d: dict[str, Any]) -> Participant:
         quiet_hours=None if qh is None else (time_from(qh[0]), time_from(qh[1])),
         snoozed_until=dt_from(d.get("snoozed_until")),
         last_nagged_at=dt_from(d.get("last_nagged_at")),
+    )
+
+
+def _timer_to(t: Timer) -> dict[str, Any]:
+    return {
+        "id": t.id,
+        "participant": t.participant,
+        "name": t.name,
+        "started_at": dt_to(t.started_at),
+        "chore_id": t.chore_id,
+        "members": {
+            pid: {"joined_at": dt_to(m.joined_at), "points": m.points, "initiative": m.initiative}
+            for pid, m in t.members.items()
+        },
+        "ended_at": dt_to(t.ended_at),
+        "photo_id": t.photo_id,
+        "rate": t.rate,
+        "bonus": t.bonus,
+        "fraction": t.fraction,
+        "next_notify_at": dt_to(t.next_notify_at),
+        "last_notified_at": dt_to(t.last_notified_at),
+    }
+
+
+def _timer_from(t: dict[str, Any]) -> Timer:
+    started = dt_from(t["started_at"])
+    if "members" in t:
+        members = {
+            pid: Member(joined_at=dt_from(m["joined_at"]), points=m.get("points", 0.0), initiative=m.get("initiative", 0.0))
+            for pid, m in t["members"].items()
+        }
+        rate = t.get("rate", 0.0)
+    else:  # one-person ad-hoc timer from before shared timers
+        ended_at = dt_from(t.get("ended_at"))
+        points = t.get("points", 0.0)
+        members = {t["participant"]: Member(joined_at=started, points=points, initiative=0.0 if ended_at is None else 1.0)}
+        minutes = 0.0 if ended_at is None else (ended_at - started) / timedelta(minutes=1)
+        rate = points / minutes if minutes > 0 else 0.0  # what it was credited at, for end-time corrections
+    return Timer(
+        id=t["id"],
+        participant=t["participant"],
+        name=t["name"],
+        started_at=started,
+        chore_id=t.get("chore_id"),
+        members=members,
+        ended_at=dt_from(t.get("ended_at")),
+        photo_id=t.get("photo_id"),
+        rate=rate,
+        bonus=t.get("bonus", 0.0),
+        fraction=t.get("fraction", 1.0),
+        next_notify_at=dt_from(t.get("next_notify_at")),
+        last_notified_at=dt_from(t.get("last_notified_at")),
     )
 
 
@@ -232,19 +305,7 @@ def state_to_dict(state: HouseState) -> dict:
             {"month": e.month, "title": e.title, "winners": list(e.winners), "score": e.score}
             for e in state.hall_of_fame
         ],
-        "timers": [
-            {
-                "id": t.id,
-                "participant": t.participant,
-                "name": t.name,
-                "started_at": dt_to(t.started_at),
-                "ended_at": dt_to(t.ended_at),
-                "points": t.points,
-                "next_notify_at": dt_to(t.next_notify_at),
-                "last_notified_at": dt_to(t.last_notified_at),
-            }
-            for t in state.timers.values()
-        ],
+        "timers": [_timer_to(t) for t in state.timers.values()],
     }
 
 
@@ -278,17 +339,5 @@ def state_from_dict(data: dict) -> HouseState:
             HallOfFameEntry(month=e["month"], title=e["title"], winners=list(e["winners"]), score=e["score"])
             for e in data.get("hall_of_fame", [])
         ],
-        timers={
-            t["id"]: Timer(
-                id=t["id"],
-                participant=t["participant"],
-                name=t["name"],
-                started_at=dt_from(t["started_at"]),
-                ended_at=dt_from(t.get("ended_at")),
-                points=t.get("points", 0.0),
-                next_notify_at=dt_from(t.get("next_notify_at")),
-                last_notified_at=dt_from(t.get("last_notified_at")),
-            )
-            for t in data.get("timers", [])
-        },
+        timers={t["id"]: _timer_from(t) for t in data.get("timers", [])},
     )
