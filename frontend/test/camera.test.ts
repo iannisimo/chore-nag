@@ -5,8 +5,10 @@ import { makeFakeHass, makeState } from "./fake-hass";
 
 type Panel = HTMLElement & { hass: unknown; narrow: boolean };
 
-async function openPhoto(getUserMedia: () => Promise<unknown>) {
-  Object.defineProperty(navigator, "mediaDevices", { value: { getUserMedia: vi.fn(getUserMedia) }, configurable: true });
+/** `getUserMedia: null` = the page has no camera API (as on plain HTTP). */
+async function openPhoto(getUserMedia: (() => Promise<unknown>) | null) {
+  if (getUserMedia)
+    Object.defineProperty(navigator, "mediaDevices", { value: { getUserMedia: vi.fn(getUserMedia) }, configurable: true });
   const el = document.createElement("chore-nag-panel") as Panel;
   el.hass = makeFakeHass(makeState());
   el.narrow = false;
@@ -42,6 +44,18 @@ describe("photo capture", () => {
     expect(deepQuery(el, "chore-nag-camera")).toBeNull();
     expect(stop).toHaveBeenCalled();
     expect(byText(el, "[data-action]", "Done with photo (+20%)")).toBeTruthy();
+  });
+
+  it("says HTTPS is needed when the page has no camera API", async () => {
+    Object.defineProperty(window, "isSecureContext", { value: false, configurable: true });
+    try {
+      const el = await openPhoto(null);
+      expect(deepText(el)).toContain("opened over HTTPS");
+      expect(deepQuery(el, '[data-action="camera-shoot"]')).toBeNull();
+      expect(deepQuery(el, '[data-action="camera-gallery"]')).not.toBeNull();
+    } finally {
+      Reflect.deleteProperty(window, "isSecureContext");
+    }
   });
 
   it("falls back to the gallery when camera access is denied", async () => {

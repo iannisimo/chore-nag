@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
 
 from homeassistant.components import frontend
@@ -30,6 +31,24 @@ CARD_MODULE = f"{STATIC_URL}/chore-nag-card.js"
 DIST_DIR = Path(__file__).parent / "frontend" / "dist"
 
 _DATA_HTTP_READY: HassKey[bool] = HassKey(f"{DOMAIN}_http_ready")
+_DATA_MODULE_URLS: HassKey[dict[str, str]] = HassKey(f"{DOMAIN}_module_urls")
+
+
+def _versioned(url: str) -> str:
+    """`url?v=<content hash>` so browsers and the Companion app webview never run a stale bundle."""
+    try:
+        digest = hashlib.sha256((DIST_DIR / url.rsplit("/", 1)[1]).read_bytes()).hexdigest()[:10]
+    except OSError:
+        return url
+    return f"{url}?v={digest}"
+
+
+async def _async_module_urls(hass: HomeAssistant) -> dict[str, str]:
+    if _DATA_MODULE_URLS not in hass.data:
+        hass.data[_DATA_MODULE_URLS] = await hass.async_add_executor_job(
+            lambda: {u: _versioned(u) for u in (PANEL_MODULE, CARD_MODULE)}
+        )
+    return hass.data[_DATA_MODULE_URLS]
 
 type ChoreNagConfigEntry = ConfigEntry[ChoreNagCoordinator]
 
@@ -62,16 +81,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChoreNagConfigEntry) -> 
     async_register_services(hass)
     async_register_debug_services(hass)
 
+    urls = await _async_module_urls(hass)
     await async_register_panel(
         hass,
         frontend_url_path=PANEL_URL,
         webcomponent_name="chore-nag-panel",
-        module_url=PANEL_MODULE,
+        module_url=urls[PANEL_MODULE],
         sidebar_title="Chores",
         sidebar_icon="mdi:broom",
         require_admin=False,
     )
-    frontend.add_extra_js_url(hass, CARD_MODULE)
+    frontend.add_extra_js_url(hass, urls[CARD_MODULE])
 
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
     return True
@@ -85,7 +105,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ChoreNagConfigEntry) ->
     async_remove_services(hass)
     async_remove_debug_services(hass)
     frontend.async_remove_panel(hass, PANEL_URL, warn_if_unknown=False)
-    frontend.remove_extra_js_url(hass, CARD_MODULE)
+    frontend.remove_extra_js_url(hass, hass.data[_DATA_MODULE_URLS][CARD_MODULE])
     return True
 
 

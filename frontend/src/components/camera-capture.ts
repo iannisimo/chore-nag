@@ -71,6 +71,13 @@ export class ChoreNagCamera extends LitElement {
   }
 
   private async start() {
+    if (!canUseCamera()) {
+      // Browsers hide the camera API on plain-HTTP pages (except localhost).
+      this._error = window.isSecureContext
+        ? "This browser can't show the camera here. Choose a photo instead."
+        : "The camera only works when Home Assistant is opened over HTTPS. Choose a photo instead, or switch the app's server URL to https://.";
+      return;
+    }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } },

@@ -103,9 +103,6 @@ describe("chore-nag-panel: actions dialog", () => {
     const { el } = await mount();
     await openDialog(el, "bathroom");
     expect(byText(el, "[data-action]", "Done with photo (+20%)")).not.toBeNull();
-    const input = deepQuery<HTMLInputElement>(el, "input[type=file]");
-    expect(input?.getAttribute("accept")).toBe("image/*");
-    expect(input?.getAttribute("capture")).toBe("environment");
   });
 
   it("after completing, lists the other due chores under Also due", async () => {

@@ -35,7 +35,7 @@ const gt = (i) => new Ke(typeof i == "string" ? i : i + "", void 0, xe), v = (i,
     const s = document.createElement("style"), r = F.litNonce;
     r !== void 0 && s.setAttribute("nonce", r), s.textContent = t.cssText, i.appendChild(s);
   }
-}, Pe = we ? (i) => i : (i) => i instanceof CSSStyleSheet ? ((e) => {
+}, Te = we ? (i) => i : (i) => i instanceof CSSStyleSheet ? ((e) => {
   let t = "";
   for (const s of e.cssRules) t += s.cssText;
   return gt(t);
@@ -45,7 +45,7 @@ const gt = (i) => new Ke(typeof i == "string" ? i : i + "", void 0, xe), v = (i,
  * Copyright 2017 Google LLC
  * SPDX-License-Identifier: BSD-3-Clause
  */
-const { is: vt, defineProperty: $t, getOwnPropertyDescriptor: _t, getOwnPropertyNames: yt, getOwnPropertySymbols: wt, getPrototypeOf: xt } = Object, re = globalThis, Te = re.trustedTypes, kt = Te ? Te.emptyScript : "", At = re.reactiveElementPolyfillSupport, U = (i, e) => i, le = { toAttribute(i, e) {
+const { is: vt, defineProperty: $t, getOwnPropertyDescriptor: _t, getOwnPropertyNames: yt, getOwnPropertySymbols: wt, getPrototypeOf: xt } = Object, re = globalThis, Pe = re.trustedTypes, kt = Pe ? Pe.emptyScript : "", At = re.reactiveElementPolyfillSupport, U = (i, e) => i, le = { toAttribute(i, e) {
   switch (e) {
     case Boolean:
       i = i ? kt : null;
@@ -129,8 +129,8 @@ let C = class extends HTMLElement {
     const t = [];
     if (Array.isArray(e)) {
       const s = new Set(e.flat(1 / 0).reverse());
-      for (const r of s) t.unshift(Pe(r));
-    } else e !== void 0 && t.push(Pe(e));
+      for (const r of s) t.unshift(Te(r));
+    } else e !== void 0 && t.push(Te(e));
     return t;
   }
   static _$Eu(e, t) {
@@ -295,7 +295,7 @@ class D {
       if (r.nodeType === 1) {
         if (r.hasAttributes()) for (const u of r.getAttributeNames()) if (u.endsWith(Ge)) {
           const _ = f[a++], w = r.getAttribute(u).split(x), j = /([.?@])?(.*)/.exec(_);
-          d.push({ type: 1, index: n, name: j[2], strings: w, ctor: j[1] === "." ? Pt : j[1] === "?" ? Tt : j[1] === "@" ? It : ae }), r.removeAttribute(u);
+          d.push({ type: 1, index: n, name: j[2], strings: w, ctor: j[1] === "." ? Tt : j[1] === "?" ? Pt : j[1] === "@" ? It : ae }), r.removeAttribute(u);
         } else u.startsWith(x) && (d.push({ type: 6, index: n }), r.removeAttribute(u));
         if (Qe.test(r.tagName)) {
           const u = r.textContent.split(x), _ = u.length - 1;
@@ -318,11 +318,11 @@ class D {
     return s.innerHTML = e, s;
   }
 }
-function P(i, e, t = i, s) {
+function T(i, e, t = i, s) {
   if (e === O) return e;
   let r = s !== void 0 ? t._$Co?.[s] : t._$Cl;
   const n = N(e) ? void 0 : e._$litDirective$;
-  return r?.constructor !== n && (r?._$AO?.(!1), n === void 0 ? r = void 0 : (r = new n(i), r._$AT(i, t, s)), s !== void 0 ? (t._$Co ??= [])[s] = r : t._$Cl = r), r !== void 0 && (e = P(i, r._$AS(i, e.values), r, s)), e;
+  return r?.constructor !== n && (r?._$AO?.(!1), n === void 0 ? r = void 0 : (r = new n(i), r._$AT(i, t, s)), s !== void 0 ? (t._$Co ??= [])[s] = r : t._$Cl = r), r !== void 0 && (e = T(i, r._$AS(i, e.values), r, s)), e;
 }
 class Ot {
   constructor(e, t) {
@@ -371,7 +371,7 @@ class z {
     return this._$AB;
   }
   _$AI(e, t = this) {
-    e = P(this, e, t), N(e) ? e === l || e == null || e === "" ? (this._$AH !== l && this._$AR(), this._$AH = l) : e !== this._$AH && e !== O && this._(e) : e._$litType$ !== void 0 ? this.$(e) : e.nodeType !== void 0 ? this.T(e) : St(e) ? this.k(e) : this._(e);
+    e = T(this, e, t), N(e) ? e === l || e == null || e === "" ? (this._$AH !== l && this._$AR(), this._$AH = l) : e !== this._$AH && e !== O && this._(e) : e._$litType$ !== void 0 ? this.$(e) : e.nodeType !== void 0 ? this.T(e) : St(e) ? this.k(e) : this._(e);
   }
   O(e) {
     return this._$AA.parentNode.insertBefore(e, this._$AB);
@@ -424,11 +424,11 @@ class ae {
   _$AI(e, t = this, s, r) {
     const n = this.strings;
     let a = !1;
-    if (n === void 0) e = P(this, e, t, 0), a = !N(e) || e !== this._$AH && e !== O, a && (this._$AH = e);
+    if (n === void 0) e = T(this, e, t, 0), a = !N(e) || e !== this._$AH && e !== O, a && (this._$AH = e);
     else {
       const c = e;
       let d, h;
-      for (e = n[0], d = 0; d < n.length - 1; d++) h = P(this, c[s + d], t, d), h === O && (h = this._$AH[d]), a ||= !N(h) || h !== this._$AH[d], h === l ? e = l : e !== l && (e += (h ?? "") + n[d + 1]), this._$AH[d] = h;
+      for (e = n[0], d = 0; d < n.length - 1; d++) h = T(this, c[s + d], t, d), h === O && (h = this._$AH[d]), a ||= !N(h) || h !== this._$AH[d], h === l ? e = l : e !== l && (e += (h ?? "") + n[d + 1]), this._$AH[d] = h;
     }
     a && !r && this.j(e);
   }
@@ -436,7 +436,7 @@ class ae {
     e === l ? this.element.removeAttribute(this.name) : this.element.setAttribute(this.name, e ?? "");
   }
 }
-class Pt extends ae {
+class Tt extends ae {
   constructor() {
     super(...arguments), this.type = 3;
   }
@@ -444,7 +444,7 @@ class Pt extends ae {
     this.element[this.name] = e === l ? void 0 : e;
   }
 }
-class Tt extends ae {
+class Pt extends ae {
   constructor() {
     super(...arguments), this.type = 4;
   }
@@ -457,7 +457,7 @@ class It extends ae {
     super(e, t, s, r, n), this.type = 5;
   }
   _$AI(e, t = this) {
-    if ((e = P(this, e, t, 0) ?? l) === O) return;
+    if ((e = T(this, e, t, 0) ?? l) === O) return;
     const s = this._$AH, r = e === l && s !== l || e.capture !== s.capture || e.once !== s.once || e.passive !== s.passive, n = e !== l && (s === l || r);
     r && this.element.removeEventListener(this.name, this, s), n && this.element.addEventListener(this.name, this, e), this._$AH = e;
   }
@@ -473,7 +473,7 @@ class Ht {
     return this._$AM._$AU;
   }
   _$AI(e) {
-    P(this, e);
+    T(this, e);
   }
 }
 const Ut = ke.litHtmlPolyfillSupport;
@@ -785,12 +785,12 @@ const ut = Symbol.for(""), hs = (i) => {
     (e = We.get(u)) === void 0 && (a.raw = a, We.set(u, e = a)), t = c;
   }
   return i(e, ...t);
-}, fs = ps(o), T = (i) => !!customElements.get(i);
+}, fs = ps(o), P = (i) => !!customElements.get(i);
 function b(i, e) {
   customElements.get(i) || customElements.define(i, e);
 }
 function p(i, e, t = {}) {
-  const s = T("ha-button") ? "ha-button" : T("mwc-button") ? "mwc-button" : "button", r = us(s), n = ["btn", t.primary ? "primary" : "", t.destructive ? "destructive" : ""].filter(Boolean).join(" ");
+  const s = P("ha-button") ? "ha-button" : P("mwc-button") ? "mwc-button" : "button", r = us(s), n = ["btn", t.primary ? "primary" : "", t.destructive ? "destructive" : ""].filter(Boolean).join(" ");
   return fs`<${r}
     class=${n}
     data-action=${t.action ?? l}
@@ -809,8 +809,8 @@ function p(i, e, t = {}) {
 function q(i, e, t, s = {}) {
   const r = (a) => {
     a.stopPropagation(), t(a);
-  }, n = T("ha-icon") ? o`<ha-icon icon=${i}></ha-icon>` : o`<span class="icon-fallback">${e}</span>`;
-  return T("ha-icon-button") ? o`<ha-icon-button
+  }, n = P("ha-icon") ? o`<ha-icon icon=${i}></ha-icon>` : o`<span class="icon-fallback">${e}</span>`;
+  return P("ha-icon-button") ? o`<ha-icon-button
       .label=${e}
       title=${e}
       data-action=${s.action ?? l}
@@ -830,7 +830,7 @@ function q(i, e, t, s = {}) {
   </button>`;
 }
 function J(i, e = "error", t) {
-  return T("ha-alert") ? o`<ha-alert
+  return P("ha-alert") ? o`<ha-alert
       alert-type=${e}
       ?dismissable=${!!t}
       data-error=${e === "error" ? "" : l}
@@ -1088,6 +1088,10 @@ const V = class V extends m {
     super.disconnectedCallback(), this._closed = !0, this.stop();
   }
   async start() {
+    if (!gs()) {
+      this._error = window.isSecureContext ? "This browser can't show the camera here. Choose a photo instead." : "The camera only works when Home Assistant is opened over HTTPS. Choose a photo instead, or switch the app's server URL to https://.";
+      return;
+    }
     try {
       const e = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } },
@@ -1222,12 +1226,12 @@ const Z = class Z extends m {
     const s = e.target, r = s.files?.[0];
     s.value = "", r && this.complete(t, r);
   }
-  /** In-page camera when available (webviews may ignore `capture`); else the file input. */
+  /** In-page camera (webviews may ignore `capture`); it explains itself when the camera can't open. */
   choosePhoto() {
-    gs() ? this._mode = "camera" : this.pickFile(!0);
+    this._mode = "camera";
   }
-  pickFile(e) {
-    this.renderRoot.querySelector(e ? "input[data-camera]" : "input[data-gallery]")?.click();
+  pickFile() {
+    this.renderRoot.querySelector("input[data-gallery]")?.click();
   }
   renderCamera(e) {
     return o`
@@ -1235,18 +1239,16 @@ const Z = class Z extends m {
         @camera-photo=${(t) => {
       this._mode = "actions", this.complete(e, t.detail.file);
     }}
-        @camera-gallery=${() => this.pickFile(!1)}
+        @camera-gallery=${() => this.pickFile()}
         @camera-cancel=${() => this._mode = "actions"}
       ></chore-nag-camera>
       ${this.fileInputs(e)}
     `;
   }
   fileInputs(e) {
-    const t = (s) => {
+    return o`<input class="hidden-input" type="file" accept="image/*" data-gallery @change=${(s) => {
       this._mode = "actions", this.onPhoto(s, e);
-    };
-    return o`<input class="hidden-input" type="file" accept="image/*" capture="environment" data-camera @change=${t} />
-      <input class="hidden-input" type="file" accept="image/*" data-gallery @change=${t} />`;
+    }} />`;
   }
   renderActions(e) {
     const t = this.store.state, s = e.status === "due" ? de(e, this.now) : e.status === "impossible" ? `paused, ${ht(t, e, this.now)}` : ct(t, e, this.now), r = dt(e), n = this._busy !== null;
@@ -1267,7 +1269,6 @@ const Z = class Z extends m {
       disabled: n
     }) : l}
       </div>
-      ${this.fileInputs(e)}
       ${this._busy === "photo" ? o`<p class="status" role="status">Uploading photo…</p>` : l}
     `;
   }
@@ -1345,7 +1346,7 @@ const Z = class Z extends m {
       </div>
       ${this.renderFooter(e)}
     `;
-    return T("ha-dialog") ? o`<ha-dialog
+    return P("ha-dialog") ? o`<ha-dialog
         open
         .heading=${t}
         @closed=${(n) => {

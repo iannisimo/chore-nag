@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime, timedelta
 
 from homeassistant.core import Context
@@ -184,8 +185,11 @@ async def test_panel_and_card_registered(hass, coordinator, config_entry):
     assert panel.require_admin is False
     custom = panel.config["_panel_custom"]
     assert custom["name"] == "chore-nag-panel"
-    assert custom["module_url"] == "/chore_nag_static/chore-nag-panel.js"
-    assert "/chore_nag_static/chore-nag-card.js" in hass.data["frontend_extra_module_url"].urls
+    assert re.fullmatch(r"/chore_nag_static/chore-nag-panel\.js\?v=[0-9a-f]{10}", custom["module_url"])
+    assert any(
+        re.fullmatch(r"/chore_nag_static/chore-nag-card\.js\?v=[0-9a-f]{10}", u)
+        for u in hass.data["frontend_extra_module_url"].urls
+    )
     assert await hass.config_entries.async_unload(config_entry.entry_id)
     assert "chore-nag" not in hass.data["frontend_panels"]
 
