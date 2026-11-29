@@ -61,6 +61,18 @@ async def test_create_manual_and_switch(hass, coordinator, ann):
     assert chore.schedule == Recurring(timedelta(days=2))
 
 
+async def test_leeway_hours(hass, coordinator, ann):
+    chore_id = await create(hass, ann, name="Clean fridge", interval_days=30, leeway_hours=168)
+    chore = coordinator.house.state.chores[chore_id]
+    assert chore.leeway == timedelta(days=7)
+    await call(hass, "update_chore", {"chore_id": chore_id, "leeway_hours": 12}, ann)
+    assert chore.leeway == timedelta(hours=12)
+    default = coordinator.house.state.chores[await create(hass, ann, name="Bins")]
+    assert default.leeway == timedelta(days=1)
+    with pytest.raises(vol.Invalid):
+        await call(hass, "update_chore", {"chore_id": chore_id, "leeway_hours": 0}, ann)
+
+
 async def test_schedule_fields_required(hass, coordinator, ann):
     with pytest.raises(ServiceValidationError):
         await call(hass, "create_chore", {"name": "X", "points": 1, "schedule_type": "recurring"}, ann)

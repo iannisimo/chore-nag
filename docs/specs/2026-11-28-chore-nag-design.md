@@ -72,7 +72,7 @@ Every housemate can create, edit and delete chores and change their points. Ever
 Chore states: `not_due` → `due` → (`completed` | `impossible`) → back to `not_due`.
 
 ### 6.4 Nags
-- While at least one chore is due and at least one participant is eligible, chore-nag schedules a nag at a **random delay within a range** (default 20–60 min, configurable). The range **shrinks the longer the chore is overdue** (**builder's call** on curve).
+- While at least one chore is due and at least one participant is eligible, chore-nag schedules nags at **random, memoryless times** (exponential delays). Each chore has a **leeway** (how long after it is due it's still fine; default **1 day**, set per chore). The nag rate is chosen so there is a fixed **chance of at least one nag within the leeway** (house-wide setting, default **75%**): `rate = −ln(1 − chance) / leeway`, i.e. on average one nag every `leeway / −ln(1 − chance)` (≈ 0.72 × leeway at 75%). The rate **does not change** once the leeway is over: no escalation while overdue. Example: fridge due monthly with a 1-week leeway → a nag every ~5 days on average. When a nag's time comes and nobody is eligible, it waits for the next eligible moment.
 - **One nag = one chore.** When several chores are due, each is nagged about independently (ordering/interleaving of nags across chores is builder's call, but a participant should not receive several nags at the same moment).
 - Each nag picks a recipient **uniformly at random among eligible participants**. Every nag re-rolls, so ignoring a nag doesn't make the chore go away — the next one may hit a housemate.
 - Anyone may complete any due chore, regardless of who was nagged.
@@ -125,6 +125,6 @@ Stored locally under the HA media folder (`/media/chore_nag/<YYYY-MM>/`), served
 ## 8. Left to the builder
 
 - Storage schema (HA `Store`), migration strategy.
-- Exact nag-interval shrink curve; how nags for multiple simultaneously due chores are spaced and ordered.
+- How nags for multiple simultaneously due chores are spaced and ordered.
 - Frontend build tooling and test strategy (e.g. `pytest-homeassistant-custom-component`).
 - i18n (English first).

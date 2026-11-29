@@ -15,8 +15,7 @@ from .const import (
     AVAILABLE,
     CONF_AVAILABILITY_OPTIONS,
     CONF_MIN_GAP,
-    CONF_NAG_MAX,
-    CONF_NAG_MIN,
+    CONF_NAG_CHANCE,
     CONF_NOTIFY_SERVICE,
     CONF_PARTICIPANTS,
     CONF_PERSON,
@@ -32,7 +31,8 @@ from .const import (
     DOMAIN,
 )
 
-_INT_MINUTES = (CONF_NAG_MIN, CONF_NAG_MAX, CONF_MIN_GAP, CONF_SNOOZE_MINUTES)
+_INT_MINUTES = (CONF_MIN_GAP, CONF_SNOOZE_MINUTES)
+_REMOVED_OPTIONS = ("nag_min", "nag_max")  # replaced by per-chore leeway + nag_chance
 _FLOATS = (CONF_PHOTO_BONUS, CONF_SKIP_PENALTY, CONF_SNOOZE_PENALTY)
 
 
@@ -91,14 +91,15 @@ class ChoreNagOptionsFlow(OptionsFlow):
                 values[key] = int(values[key])
             for key in _FLOATS:
                 values[key] = float(values[key])
+            values[CONF_NAG_CHANCE] = int(values[CONF_NAG_CHANCE])
             values[CONF_SKIPS_IN_FEED] = bool(values.get(CONF_SKIPS_IN_FEED, False))
             values[CONF_DEBUG] = bool(values.get(CONF_DEBUG, False))
             avail = [str(v).strip() for v in values.get(CONF_AVAILABILITY_OPTIONS, []) if str(v).strip()]
             values[CONF_AVAILABILITY_OPTIONS] = list(dict.fromkeys(avail))
             if AVAILABLE not in values[CONF_AVAILABILITY_OPTIONS]:
                 errors[CONF_AVAILABILITY_OPTIONS] = "need_available"
-            if values[CONF_NAG_MIN] > values[CONF_NAG_MAX]:
-                errors[CONF_NAG_MAX] = "nag_range"
+            for key in _REMOVED_OPTIONS:
+                options.pop(key, None)
             if not errors:
                 options.update(values)
                 return self.async_create_entry(data=options)
@@ -106,8 +107,11 @@ class ChoreNagOptionsFlow(OptionsFlow):
 
         schema = vol.Schema(
             {
-                vol.Required(CONF_NAG_MIN, default=options[CONF_NAG_MIN]): _minutes(1),
-                vol.Required(CONF_NAG_MAX, default=options[CONF_NAG_MAX]): _minutes(1),
+                vol.Required(CONF_NAG_CHANCE, default=options[CONF_NAG_CHANCE]): selector.NumberSelector(
+                    selector.NumberSelectorConfig(
+                        min=1, max=99, step=1, unit_of_measurement="%", mode=selector.NumberSelectorMode.BOX
+                    )
+                ),
                 vol.Required(CONF_MIN_GAP, default=options[CONF_MIN_GAP]): _minutes(0),
                 vol.Required(CONF_PHOTO_BONUS, default=options[CONF_PHOTO_BONUS]): _number(0, 10, 0.05),
                 vol.Required(CONF_SKIP_PENALTY, default=options[CONF_SKIP_PENALTY]): _number(0, 100, 0.1),

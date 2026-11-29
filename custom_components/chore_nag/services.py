@@ -15,6 +15,7 @@ from homeassistant.helpers import config_validation as cv
 from .const import DOMAIN, PHOTO_ID_RE
 from .coordinator import ChoreNagCoordinator
 from .core import (
+    DEFAULT_LEEWAY,
     ChoreNagError,
     ChoreSpec,
     InvalidChore,
@@ -39,6 +40,7 @@ ATTR_INTERVAL_DAYS = "interval_days"
 ATTR_DELAY_HOURS = "delay_hours"
 ATTR_PARENT_ID = "parent_id"
 ATTR_NAG_WINDOW = "nag_window"
+ATTR_LEEWAY_HOURS = "leeway_hours"
 SCHEDULE_FIELDS = (ATTR_SCHEDULE_TYPE, ATTR_INTERVAL_DAYS, ATTR_DELAY_HOURS, ATTR_PARENT_ID)
 
 SERVICES = ("create_chore", "update_chore", "delete_chore", "complete", "mark_impossible", "snooze", "make_due")
@@ -63,6 +65,7 @@ _CHORE_FIELDS = {
     vol.Optional(ATTR_DELAY_HOURS): _POSITIVE,
     vol.Optional(ATTR_PARENT_ID): _NULLABLE_STR,
     vol.Optional(ATTR_NAG_WINDOW): vol.Any(None, NAG_WINDOW_SCHEMA),
+    vol.Optional(ATTR_LEEWAY_HOURS): _POSITIVE,
     vol.Optional(ATTR_PARTICIPANT): _PARTICIPANT,
 }
 
@@ -199,6 +202,7 @@ async def _create_chore(call: ServiceCall) -> ServiceResponse:
         schedule=_schedule(data, None),
         area=data.get("area") or None,
         nag_window=_window(data.get(ATTR_NAG_WINDOW)),
+        leeway=timedelta(hours=data[ATTR_LEEWAY_HOURS]) if ATTR_LEEWAY_HOURS in data else DEFAULT_LEEWAY,
     )
     chore = await _run(coordinator, lambda h, now: h.create_chore(actor, spec, now))
     return {"chore_id": chore.id}
@@ -222,6 +226,8 @@ async def _update_chore(call: ServiceCall) -> None:
         changes["schedule"] = _schedule(data, chore.schedule)
     if ATTR_NAG_WINDOW in data:
         changes["nag_window"] = _window(data[ATTR_NAG_WINDOW])
+    if ATTR_LEEWAY_HOURS in data:
+        changes["leeway"] = timedelta(hours=data[ATTR_LEEWAY_HOURS])
     await _run(coordinator, lambda h, now: h.update_chore(actor, chore_id, changes, now))
 
 

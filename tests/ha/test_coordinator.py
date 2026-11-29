@@ -116,9 +116,9 @@ async def test_actor_for_user(hass, coordinator, hass_admin_user):
 
 
 async def test_settings_from_options(hass, coordinator, config_entry):
-    hass.config_entries.async_update_entry(config_entry, options={**config_entry.options, "nag_min": 10})
+    hass.config_entries.async_update_entry(config_entry, options={**config_entry.options, "nag_chance": 50})
     await hass.async_block_till_done(wait_background_tasks=True)
-    assert config_entry.runtime_data.house.settings.nag_min.total_seconds() == 600
+    assert config_entry.runtime_data.house.settings.nag_chance == 0.5
 
 
 async def test_listener_called(hass, coordinator):

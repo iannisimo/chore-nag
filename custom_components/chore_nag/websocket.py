@@ -57,6 +57,7 @@ def chore_view(chore: Chore, now: datetime) -> dict[str, Any]:
         "points": chore.points,
         "schedule": schedule,
         "nag_window": window_to_dict(chore.nag_window),
+        "leeway_hours": _number(chore.leeway.total_seconds() / 3600),
         "status": chore.status,
         "due_at": _iso(chore.due_at),
         "last_completed_at": _iso(chore.last_completed_at),
@@ -104,6 +105,7 @@ def state_view(coordinator: ChoreNagCoordinator, user_id: str | None) -> dict[st
             "skips_in_feed": bool(coordinator.options[CONF_SKIPS_IN_FEED]),
             "debug": bool(coordinator.options[CONF_DEBUG]),
             "photo_bonus": house.settings.photo_bonus,
+            "nag_chance": house.settings.nag_chance,
             "return_options": [r.value for r in ReturnAfter],
         },
     }

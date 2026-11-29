@@ -2,6 +2,7 @@
 
 from .house import ChoreSpec, House
 from .models import (
+    DEFAULT_LEEWAY,
     EVENT_CHORE_COMPLETED,
     EVENT_CHORE_DUE,
     EVENT_NAG_SENT,
@@ -38,6 +39,7 @@ from .schedule import (
     in_time_range,
     month_key,
     nag_delay,
+    nag_rate,
     next_month_start,
     next_window_start,
     quiet_hours_end,
@@ -46,6 +48,7 @@ from .schedule import (
 from .serialize import new_state, state_from_dict, state_to_dict
 
 __all__ = [
+    "DEFAULT_LEEWAY",
     "EVENT_CHORE_COMPLETED",
     "EVENT_CHORE_DUE",
     "EVENT_NAG_SENT",
@@ -82,6 +85,7 @@ __all__ = [
     "in_time_range",
     "month_key",
     "nag_delay",
+    "nag_rate",
     "next_month_start",
     "next_window_start",
     "quiet_hours_end",

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  durationLabel,
+  meanNagGapHours,
   feedLine,
   formatInitiative,
   formatPoints,
@@ -101,5 +103,21 @@ describe("feedLine", () => {
         names,
       ),
     ).toBe("Ann & Bob are Most Independent of November 2026");
+  });
+});
+
+describe("leeway", () => {
+  it("formats durations and nag gaps", () => {
+    expect(durationLabel(168)).toBe("1 week");
+    expect(durationLabel(48)).toBe("2 days");
+    expect(durationLabel(24)).toBe("1 day");
+    expect(durationLabel(17.3)).toBe("17.3 h");
+    expect(meanNagGapHours(168, 0.75)).toBeCloseTo(121.2, 1);
+    expect(meanNagGapHours(24, 0.5)).toBeCloseTo(34.6, 1);
+  });
+
+  it("feed shows leeway changes as durations", () => {
+    const e = feedEntry({ kind: "chore_updated", data: { changes: { leeway: [24, 168] } } });
+    expect(feedLine(e, {})).toContain("leeway 1 day → 1 week");
   });
 });

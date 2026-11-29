@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing, type TemplateResult } from "lit";
 import * as api from "../api";
 import { scheduleLabel, subline } from "../chores";
-import { formatPoints } from "../format";
+import { durationLabel, formatPoints, meanNagGapHours } from "../format";
 import { define, haButton, haIconButton } from "../ha";
 import type { ChoreNagStore } from "../store";
 import { sharedStyles } from "../styles";
@@ -23,13 +23,27 @@ type Form = {
   interval_days: string;
   delay_hours: string;
   parent_id: string; // "" = only via automation
+  leeway: string;
+  leeway_unit: LeewayUnit;
   nag_enabled: boolean;
   weekdays: number[];
   start: string;
   end: string;
 };
 
-type Errors = Partial<Record<"name" | "points" | "interval_days" | "delay_hours" | "weekdays" | "times", string>>;
+type Errors = Partial<Record<"name" | "points" | "interval_days" | "delay_hours" | "leeway" | "weekdays" | "times", string>>;
+
+type LeewayUnit = "hours" | "days" | "weeks";
+const UNIT_HOURS: Record<LeewayUnit, number> = { hours: 1, days: 24, weeks: 168 };
+
+function leewayFields(hours: number): { leeway: string; leeway_unit: LeewayUnit } {
+  for (const unit of ["weeks", "days"] as const) {
+    if (hours % UNIT_HOURS[unit] === 0) return { leeway: String(hours / UNIT_HOURS[unit]), leeway_unit: unit };
+  }
+  return { leeway: String(hours), leeway_unit: "hours" };
+}
+
+const leewayHours = (f: Form) => Number(f.leeway) * UNIT_HOURS[f.leeway_unit];
 
 function emptyForm(): Form {
   return {
@@ -40,6 +54,8 @@ function emptyForm(): Form {
     interval_days: "",
     delay_hours: "",
     parent_id: "",
+    leeway: "1",
+    leeway_unit: "days",
     nag_enabled: false,
     weekdays: [],
     start: "",
@@ -52,6 +68,7 @@ function formFromChore(c: Chore): Form {
   f.name = c.name;
   f.area = c.area ?? "";
   f.points = String(c.points);
+  Object.assign(f, leewayFields(c.leeway_hours ?? 24));
   f.schedule_type = c.schedule.type;
   if (c.schedule.type === "recurring") f.interval_days = String(c.schedule.interval_days);
   else if (c.schedule.type === "triggered") {
@@ -80,6 +97,8 @@ export function validate(f: Form): Errors {
     const n = Number(f.delay_hours);
     if (f.delay_hours.trim() === "" || !Number.isFinite(n) || n <= 0) e.delay_hours = "Must be more than 0.";
   }
+  const lw = Number(f.leeway);
+  if (f.leeway.trim() === "" || !Number.isFinite(lw) || lw <= 0) e.leeway = "Must be more than 0.";
   if (f.nag_enabled) {
     if (f.weekdays.length === 0) e.weekdays = "Pick at least one day.";
     if (!/^\d{2}:\d{2}$/.test(f.start) || !/^\d{2}:\d{2}$/.test(f.end)) e.times = "Enter a start and end time.";
@@ -101,6 +120,7 @@ export function createPayload(f: Form): ChoreData {
     d.delay_hours = Number(f.delay_hours);
     if (f.parent_id) d.parent_id = f.parent_id;
   }
+  d.leeway_hours = leewayHours(f);
   const w = nagWindowOf(f);
   if (w) d.nag_window = w;
   return d;
@@ -132,6 +152,7 @@ export function updatePayload(c: Chore, f: Form): ChoreData {
     const parent = f.parent_id || null;
     if (parent !== s.parent_id) d.parent_id = parent;
   }
+  if (leewayHours(f) !== (c.leeway_hours ?? 24)) d.leeway_hours = leewayHours(f);
   const w = nagWindowOf(f);
   const old = c.nag_window
     ? { weekdays: [...c.nag_window.weekdays].sort((a, b) => a - b), start: c.nag_window.start, end: c.nag_window.end }
@@ -306,6 +327,32 @@ export class ChoreNagChoreEditor extends LitElement {
     </label>`;
   }
 
+  private renderLeeway(chance: number): TemplateResult {
+    const f = this._form;
+    const hours = leewayHours(f);
+    const valid = Number.isFinite(hours) && hours > 0;
+    return html`<div class="two">
+        ${this.textField("leeway", "Leeway", "number", { min: "0", step: "any", inputmode: "decimal" })}
+        <label class="field">
+          <span class="label">Unit</span>
+          <select
+            name="leeway_unit"
+            @change=${(e: Event) => this.set("leeway_unit", (e.target as HTMLSelectElement).value as LeewayUnit)}
+          >
+            ${(["hours", "days", "weeks"] as const).map(
+              (u) => html`<option value=${u} ?selected=${f.leeway_unit === u}>${u}</option>`,
+            )}
+          </select>
+        </label>
+      </div>
+      <p class="hint" data-leeway-hint>
+        How long after it's due it's still fine.${valid
+          ? html` While due, about one nag every ${durationLabel(meanNagGapHours(hours, chance))}
+              (${Math.round(chance * 100)}% chance of one within the leeway).`
+          : nothing}
+      </p>`;
+  }
+
   private renderForm(): TemplateResult {
     const f = this._form;
     const state = this.store.state!;
@@ -354,6 +401,8 @@ export class ChoreNagChoreEditor extends LitElement {
                 </select>
               </label>
             </div>`}
+
+        ${this.renderLeeway(state.settings.nag_chance ?? 0.75)}
 
         <label class="choice">
           <input
@@ -424,7 +473,13 @@ export class ChoreNagChoreEditor extends LitElement {
                   <div class="row-main">
                     <div class="line1">${c.name}</div>
                     <div class="line2">
-                      ${subline(c.area, scheduleLabel(state, c), `${formatPoints(c.points)} pts`, c.nag_window ? "nag window" : null)}
+                      ${subline(
+                        c.area,
+                        scheduleLabel(state, c),
+                        `${formatPoints(c.points)} pts`,
+                        `leeway ${durationLabel(c.leeway_hours ?? 24)}`,
+                        c.nag_window ? "nag window" : null,
+                      )}
                     </div>
                   </div>
                   ${this.readOnly

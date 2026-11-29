@@ -15,6 +15,9 @@ EVENT_CHORE_COMPLETED = "chore_nag_chore_completed"
 EVENT_TITLE_AWARDED = "chore_nag_title_awarded"
 
 
+DEFAULT_LEEWAY = timedelta(days=1)
+
+
 @dataclass
 class Recurring:
     interval: timedelta
@@ -70,6 +73,7 @@ class Chore:
     created_at: datetime
     area: str | None = None
     nag_window: NagWindow | None = None
+    leeway: timedelta = DEFAULT_LEEWAY
     status: ChoreStatus = "not_due"
     due_at: datetime | None = None
     last_completed_at: datetime | None = None
@@ -133,9 +137,7 @@ class HouseState:
 
 @dataclass(frozen=True)
 class Settings:
-    nag_min: timedelta = timedelta(minutes=20)
-    nag_max: timedelta = timedelta(minutes=60)
-    nag_floor_factor: float = 0.25
+    nag_chance: float = 0.75  # chance of at least one nag within a chore's leeway
     min_gap: timedelta = timedelta(minutes=5)
     photo_bonus: float = 0.2
     initiative_reward: float = 1.0

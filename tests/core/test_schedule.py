@@ -1,6 +1,9 @@
+import math
 import random
 from datetime import UTC, datetime, time, timedelta
 from zoneinfo import ZoneInfo
+
+import pytest
 
 from custom_components.chore_nag.core import Chore, NagWindow, Participant, Recurring, Triggered
 from custom_components.chore_nag.core.schedule import (
@@ -9,6 +12,7 @@ from custom_components.chore_nag.core.schedule import (
     in_time_range,
     month_key,
     nag_delay,
+    nag_rate,
     next_month_start,
     next_window_start,
     quiet_hours_end,
@@ -58,16 +62,26 @@ def test_wrapping_window_belongs_to_start_day():
     assert next_window_start(w, mon_2300, TZ) == datetime(2026, 11, 22, 22, 0, tzinfo=TZ).astimezone(UTC)
 
 
-def test_nag_delay_bounds():
-    s = Settings()
+def test_nag_rate_matches_chance_within_leeway():
+    week = timedelta(days=7)
+    rate = nag_rate(week, Settings(nag_chance=0.75))
+    assert 1 - math.exp(-rate * week.total_seconds()) == pytest.approx(0.75)
+    # fridge example: one nag every ~5 days on average
+    assert 1 / rate / 86400 == pytest.approx(5.05, abs=0.01)
+    assert nag_rate(timedelta(days=1), Settings(nag_chance=0.5)) == pytest.approx(math.log(2) / 86400)
+
+
+def test_nag_delay_hits_leeway_with_the_set_chance():
+    s = Settings(nag_chance=0.75)
     rng = random.Random(0)
-    m = timedelta(minutes=1)
-    for overdue, lo, hi in [(timedelta(0), 20, 60), (timedelta(days=1), 10, 30), (timedelta(days=10), 5, 15)]:
-        for _ in range(200):
-            d = nag_delay(overdue, s, rng)
-            assert lo * m <= d <= hi * m
-    # negative overdue treated as zero
-    assert 20 * m <= nag_delay(timedelta(days=-1), s, rng) <= 60 * m
+    leeway = timedelta(days=1)
+    delays = [nag_delay(leeway, s, rng) for _ in range(20000)]
+    assert all(d > timedelta(0) for d in delays)
+    within = sum(d <= leeway for d in delays) / len(delays)
+    assert within == pytest.approx(0.75, abs=0.01)
+    # memoryless: past the leeway, the chance of a nag in the next leeway is still 75%
+    late = [d - leeway for d in delays if d > leeway]
+    assert sum(d <= leeway for d in late) / len(late) == pytest.approx(0.75, abs=0.03)
 
 
 def test_early_fraction():

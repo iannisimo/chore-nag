@@ -3,6 +3,7 @@
 A Home Assistant integration that nags housemates about chores when they're home and idle. It also turns chores into a friendly, glory-only competition.
 
 - **Nags at irregular intervals**, only when someone is home and available. Each nag goes to a random housemate who is home, so ignoring it won't make the chore go away.
+- **Leeway per chore** sets how pushy it is: how long after it's due it's still fine (default 1 day). Nags come at a steady random rate with a 75% chance (configurable) of one within the leeway. A fridge cleaned monthly with a 1-week leeway gets about one nag every 5 days; the rate doesn't climb when it's overdue.
 - **Two monthly titles:**
   - **Hardest Worker** goes to whoever earns the most points for completed chores.
   - **Most Independent** goes to whoever has the highest *initiative*. Initiative goes up when you do a chore you weren't nagged about, and down when you skip a nag.

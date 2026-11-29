@@ -27,6 +27,7 @@ from .models import (
     NotDue,
     Participant,
     Manual,
+    DEFAULT_LEEWAY,
     Recurring,
     ReturnAfter,
     Schedule,
@@ -57,9 +58,10 @@ class ChoreSpec:
     schedule: Schedule
     area: str | None = None
     nag_window: NagWindow | None = None
+    leeway: timedelta = DEFAULT_LEEWAY
 
 
-_UPDATABLE = ("name", "points", "area", "schedule", "nag_window")
+_UPDATABLE = ("name", "points", "area", "schedule", "nag_window", "leeway")
 
 _MONTH_NAMES = (
     "January",
@@ -158,6 +160,12 @@ class House:
             raise InvalidChore("nag window needs weekdays in 0..6")
         return w
 
+    @staticmethod
+    def _validate_leeway(leeway: Any) -> timedelta:
+        if not isinstance(leeway, timedelta) or leeway <= timedelta(0):
+            raise InvalidChore("leeway must be positive")
+        return leeway
+
     def _validate_schedule(self, schedule: Any, chore_id: str | None) -> Schedule:
         if isinstance(schedule, Recurring):
             if schedule.interval <= timedelta(0):
@@ -193,6 +201,7 @@ class House:
         points = self._validate_points(spec.points)
         schedule = self._validate_schedule(spec.schedule, None)
         window = self._validate_window(spec.nag_window)
+        leeway = self._validate_leeway(spec.leeway)
         chore_id = uuid4().hex[:12]
         while chore_id in self.state.chores:
             chore_id = uuid4().hex[:12]
@@ -204,6 +213,7 @@ class House:
             created_at=now,
             area=spec.area,
             nag_window=window,
+            leeway=leeway,
             due_at=now if isinstance(schedule, Recurring) else None,
         )
         self.state.chores[chore_id] = chore
@@ -228,6 +238,8 @@ class House:
             new["schedule"] = self._validate_schedule(changes["schedule"], chore_id)
         if "nag_window" in changes:
             new["nag_window"] = self._validate_window(changes["nag_window"])
+        if "leeway" in changes:
+            new["leeway"] = self._validate_leeway(changes["leeway"])
 
         diff: dict[str, list] = {}
         for key, value in new.items():
@@ -238,6 +250,8 @@ class House:
                 diff[key] = [schedule_to_dict(old), schedule_to_dict(value)]
             elif key == "nag_window":
                 diff[key] = [window_to_dict(old), window_to_dict(value)]
+            elif key == "leeway":
+                diff[key] = [old.total_seconds() / 3600, value.total_seconds() / 3600]  # hours
             else:
                 diff[key] = [old, value]
             setattr(chore, key, value)
@@ -247,6 +261,10 @@ class House:
                 chore.due_at = (chore.last_completed_at or chore.created_at) + chore.schedule.interval
             else:
                 chore.due_at = None
+
+        # Memoryless nags: a pending nag can be redrawn with the new leeway at no bias.
+        if "leeway" in diff and chore.status == "due" and chore.nag.next_nag_at is not None and chore.nag.next_nag_at > now:
+            self._schedule_nag(chore, now)
 
         if diff:
             self._log(now, "chore_updated", actor, chore, {"changes": diff})
@@ -379,8 +397,7 @@ class House:
 
     def _schedule_nag(self, chore: Chore, now: datetime) -> None:
         if window_allows(chore.nag_window, now, self.tz):
-            overdue = now - chore.due_at if chore.due_at is not None else timedelta(0)
-            chore.nag.next_nag_at = now + nag_delay(overdue, self.settings, self.rng)
+            chore.nag.next_nag_at = now + nag_delay(chore.leeway, self.settings, self.rng)
         else:
             chore.nag.next_nag_at = next_window_start(chore.nag_window, now, self.tz)
 
@@ -427,7 +444,13 @@ class House:
         # 2. Eligible participants.
         eligible = self._eligible(now, present)
 
-        # 3. Send nags that are due, oldest first; at most one per chore.
+        # 3. Nags whose time came while nobody was eligible (next_nag_at None) go out now.
+        if eligible:
+            for chore in self.state.chores.values():
+                if chore.status == "due" and chore.nag.next_nag_at is None:
+                    chore.nag.next_nag_at = now
+
+        # 4. Send nags that are due, oldest first; at most one per chore.
         ready = sorted(
             (
                 c
@@ -442,7 +465,7 @@ class House:
                 nag.next_nag_at = next_window_start(chore.nag_window, now, self.tz)
                 continue
             if not eligible:
-                nag.next_nag_at = None
+                nag.next_nag_at = None  # held until someone is eligible (step 3)
                 continue
             gap_start = now - s.min_gap
             candidates = {
@@ -455,12 +478,6 @@ class House:
                 continue
 
             self._send_nag(chore, self.rng.choice(sorted(candidates)), now, effects)
-
-        # 4. Schedule due chores that were waiting for someone eligible.
-        if eligible:
-            for chore in self.state.chores.values():
-                if chore.status == "due" and chore.nag.next_nag_at is None:
-                    self._schedule_nag(chore, now)
 
         return effects
 
@@ -484,8 +501,7 @@ class House:
         participants[recipient].last_nagged_at = now
         effects.notify.append(Nag(chore.id, recipient))
         effects.events.append((EVENT_NAG_SENT, {"chore_id": chore.id, "participant": recipient}))
-        overdue = now - chore.due_at if chore.due_at is not None else timedelta(0)
-        nag.next_nag_at = now + nag_delay(overdue, s, self.rng)
+        nag.next_nag_at = now + nag_delay(chore.leeway, s, self.rng)
 
     def next_wakeup(self, now: datetime) -> datetime:
         """Earliest moment at which tick may have something to do."""

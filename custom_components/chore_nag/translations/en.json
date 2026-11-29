@@ -23,8 +23,7 @@
       "settings": {
         "title": "Settings",
         "data": {
-          "nag_min": "Shortest delay between nags",
-          "nag_max": "Longest delay between nags",
+          "nag_chance": "Chance of at least one nag within a chore's leeway",
           "min_gap": "Minimum gap between nags to the same person",
           "photo_bonus": "Photo bonus (fraction of the chore's points)",
           "skip_penalty": "Initiative lost per skipped nag",
@@ -55,8 +54,7 @@
       "no_user": "This person is not linked to a Home Assistant user.",
       "duplicate": "This person is already a housemate.",
       "quiet_pair": "Set both quiet hours start and end, or neither.",
-      "need_available": "The options must include \"available\".",
-      "nag_range": "The longest delay must not be shorter than the shortest delay."
+      "need_available": "The options must include \"available\"."
     },
     "abort": {
       "no_participants": "There are no housemates to remove."
@@ -98,6 +96,10 @@
         "nag_window": {
           "name": "Nag window",
           "description": "When nagging is allowed: weekdays (0=Mon), start and end as HH:MM local time."
+        },
+        "leeway_hours": {
+          "name": "Leeway",
+          "description": "Hours after the chore is due that it's still fine (default 24). Nags come at a steady random rate so there is a set chance (default 75%) of at least one nag within the leeway."
         },
         "participant": {
           "name": "Participant",
@@ -144,6 +146,10 @@
         "nag_window": {
           "name": "Nag window",
           "description": "When nagging is allowed: weekdays (0=Mon), start and end as HH:MM local time."
+        },
+        "leeway_hours": {
+          "name": "Leeway",
+          "description": "Hours after the chore is due that it's still fine (default 24). Nags come at a steady random rate so there is a set chance (default 75%) of at least one nag within the leeway."
         },
         "participant": {
           "name": "Participant",

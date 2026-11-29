@@ -15,7 +15,7 @@ from .conftest import create_recurring, make_options
 STATE_KEYS = {"me", "participants", "chores", "scores", "hall_of_fame", "settings"}
 CHORE_KEYS = {
     "id", "name", "area", "points", "schedule", "nag_window", "status", "due_at", "last_completed_at",
-    "impossible", "last_recipient", "early_fraction",
+    "impossible", "last_recipient", "early_fraction", "leeway_hours",
 }
 
 
@@ -70,6 +70,7 @@ async def test_state_matches_contract(hass, coordinator, hass_ws_client, hass_ad
     assert hang["due_at"] is None
     assert hang["area"] is None
     assert hang["last_recipient"] is None
+    assert hang["leeway_hours"] == 24
     dish = chores["Load dishwasher"]
     assert dish["schedule"] == {"type": "manual"}
     assert dish["status"] == "not_due" and dish["due_at"] is None
@@ -77,7 +78,7 @@ async def test_state_matches_contract(hass, coordinator, hass_ws_client, hass_ad
     assert state["scores"] == {"month": "2026-11", "points": {}, "initiative": {}}
     assert state["hall_of_fame"] == []
     assert state["settings"] == {
-        "skips_in_feed": False, "debug": False, "photo_bonus": 0.2, "return_options": ["1d", "3d", "1w", "after_parent"],
+        "skips_in_feed": False, "debug": False, "photo_bonus": 0.2, "nag_chance": 0.75, "return_options": ["1d", "3d", "1w", "after_parent"],
     }
 
 

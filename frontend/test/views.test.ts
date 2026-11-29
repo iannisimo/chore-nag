@@ -177,7 +177,7 @@ describe("chore editor", () => {
       {
         domain: "chore_nag",
         service: "create_chore",
-        data: { name: "Bins", points: 5, schedule_type: "recurring", interval_days: 7 },
+        data: { name: "Bins", points: 5, schedule_type: "recurring", interval_days: 7, leeway_hours: 24 },
       },
     ]);
   });
@@ -201,9 +201,26 @@ describe("chore editor", () => {
       {
         domain: "chore_nag",
         service: "create_chore",
-        data: { name: "Empty dehumidifier", points: 3, schedule_type: "triggered", delay_hours: 2 },
+        data: { name: "Empty dehumidifier", points: 3, schedule_type: "triggered", delay_hours: 2, leeway_hours: 24 },
       },
     ]);
+  });
+
+  it("leeway: shows the resulting nag rate and sends hours", async () => {
+    const { el, hass } = await mountView("chore-nag-chore-editor");
+    click(deepQuery(el, '[data-action="add"]'));
+    await settle(el);
+    // default 1 day at 75%: one nag every ~17.3 h
+    expect(deepText(deepQuery(el, "[data-leeway-hint]")!)).toContain("about one nag every 17.3 h");
+    setInput(el, "input[name=name]", "Clean fridge");
+    setInput(el, "input[name=points]", "10");
+    setInput(el, "input[name=interval_days]", "30");
+    setInput(el, "select[name=leeway_unit]", "weeks");
+    await settle(el);
+    expect(deepText(deepQuery(el, "[data-leeway-hint]")!)).toContain("about one nag every 5 days");
+    click(deepQuery(el, '[data-action="save"]'));
+    await settle(el);
+    expect(hass.serviceCalls[0].data).toMatchObject({ name: "Clean fridge", leeway_hours: 168 });
   });
 
   it("creates a chore with no schedule", async () => {
@@ -222,7 +239,7 @@ describe("chore editor", () => {
       {
         domain: "chore_nag",
         service: "create_chore",
-        data: { name: "Load dishwasher", points: 3, schedule_type: "manual" },
+        data: { name: "Load dishwasher", points: 3, schedule_type: "manual", leeway_hours: 24 },
       },
     ]);
   });
@@ -251,6 +268,7 @@ describe("chore editor", () => {
       schedule_type: "triggered",
       delay_hours: 1.5,
       parent_id: "washing",
+      leeway_hours: 24,
       nag_window: { weekdays: [6], start: "19:00", end: "22:00" },
     });
   });

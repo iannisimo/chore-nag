@@ -21,8 +21,7 @@ CONF_PERSON: Final = "person"
 CONF_NOTIFY_SERVICE: Final = "notify_service"
 CONF_QUIET_START: Final = "quiet_start"
 CONF_QUIET_END: Final = "quiet_end"
-CONF_NAG_MIN: Final = "nag_min"
-CONF_NAG_MAX: Final = "nag_max"
+CONF_NAG_CHANCE: Final = "nag_chance"  # percent: chance of at least one nag within a chore's leeway
 CONF_MIN_GAP: Final = "min_gap"
 CONF_PHOTO_BONUS: Final = "photo_bonus"
 CONF_SKIP_PENALTY: Final = "skip_penalty"
@@ -38,8 +37,7 @@ DEFAULT_AVAILABILITY_OPTIONS: Final = [AVAILABLE, "busy", "wfh", "sleeping", "gu
 # Mirrors core Settings defaults (durations in minutes).
 DEFAULT_OPTIONS: Final[dict[str, Any]] = {
     CONF_PARTICIPANTS: [],
-    CONF_NAG_MIN: 20,
-    CONF_NAG_MAX: 60,
+    CONF_NAG_CHANCE: 75,
     CONF_MIN_GAP: 5,
     CONF_PHOTO_BONUS: 0.2,
     CONF_SKIP_PENALTY: 1.0,

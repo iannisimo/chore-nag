@@ -6,6 +6,7 @@ from datetime import datetime, time, timedelta
 from typing import Any
 
 from .models import (
+    DEFAULT_LEEWAY,
     Chore,
     FeedEntry,
     HallOfFameEntry,
@@ -149,6 +150,7 @@ def _chore_to(c: Chore) -> dict[str, Any]:
         "created_at": dt_to(c.created_at),
         "area": c.area,
         "nag_window": window_to_dict(c.nag_window),
+        "leeway": td_to(c.leeway),
         "status": c.status,
         "due_at": dt_to(c.due_at),
         "last_completed_at": dt_to(c.last_completed_at),
@@ -166,6 +168,7 @@ def _chore_from(d: dict[str, Any]) -> Chore:
         created_at=dt_from(d["created_at"]),
         area=d.get("area"),
         nag_window=window_from_dict(d.get("nag_window")),
+        leeway=td_from(d["leeway"]) if "leeway" in d else DEFAULT_LEEWAY,
         status=d.get("status", "not_due"),
         due_at=dt_from(d.get("due_at")),
         last_completed_at=dt_from(d.get("last_completed_at")),

@@ -21,7 +21,7 @@ def test_becomes_due_and_schedules(house, t0):
     eff = house.tick(t0, A)
     assert c.status == "due"
     assert (EVENT_CHORE_DUE, {"chore_id": c.id, "name": "Bathroom"}) in eff.events
-    assert t0 + 20 * M <= c.nag.next_nag_at <= t0 + 60 * M
+    assert c.nag.next_nag_at > t0
     assert eff.notify == []
 
 
@@ -86,12 +86,11 @@ def test_no_one_present_waits(house, t0):
     eff = house.tick(c.nag.next_nag_at, set())
     assert eff.notify == []
     assert c.nag.next_nag_at is None
+    # The held nag goes out as soon as someone is eligible, then the next is drawn.
     later = t0 + 90 * M
     eff = house.tick(later, {"person.b"})
-    assert eff.notify == []
-    # overdue 1.5h shrinks the range slightly: factor 0.5 ** (1.5/24)
-    f = 0.5 ** (1.5 / 24)
-    assert later + 20 * f * M <= c.nag.next_nag_at <= later + 60 * M
+    assert eff.notify == [Nag(c.id, "person.b")]
+    assert c.nag.next_nag_at > later
 
 
 def test_min_gap_one_nag_at_a_time(house, t0):
@@ -121,15 +120,16 @@ def test_outside_window_defers(house, t0, tz):
 def test_quiet_and_snoozed_not_eligible(house, t0):
     c = recurring(house, t0)
     house.tick(t0, A)
-    now = c.nag.next_nag_at
+    now = c.nag.next_nag_at = t0 + 30 * M  # inside Ann's quiet hours
     house.state.participants["person.a"].quiet_hours = (time(18), time(23))  # t0 is 19:00 local
     house.state.participants["person.b"].snoozed_until = now + M
     eff = house.tick(now, AB)
     assert eff.notify == []
     assert c.nag.next_nag_at is None
-    # snooze over -> scheduled again, wakeup covers snooze end and quiet end
+    # snooze over -> the held nag goes to the housemate whose snooze ended
     assert house.next_wakeup(now) == now + M
-    house.tick(now + M, AB)
+    eff = house.tick(now + M, AB)
+    assert eff.notify == [Nag(c.id, "person.b")]
     assert c.nag.next_nag_at is not None
 
 
@@ -191,3 +191,31 @@ def test_next_wakeup_min(house, t0):
     house.state.participants["person.b"].snoozed_until = t0 - M  # past snooze ignored
     house.state.participants["person.a"].quiet_hours = (time(18), time(20))  # t0 is 19:00 local
     assert house.next_wakeup(t0) == t0 + timedelta(hours=1)
+
+
+def test_leeway_sets_nag_rate(house, t0):
+    """A 1-week leeway nags far less often than the 1-day default (mean ~5 days vs ~17 h at 75%)."""
+    from custom_components.chore_nag.core.house import ChoreSpec
+    from custom_components.chore_nag.core import Recurring
+
+    def mean_first_nag(leeway):
+        total = timedelta(0)
+        for i in range(400):
+            c = house.create_chore(
+                "person.a", ChoreSpec(name=f"c{i}", points=1, schedule=Recurring(timedelta(days=30)), leeway=leeway), t0
+            )
+            house.tick(t0, A)
+            total += c.nag.next_nag_at - t0
+            house.delete_chore("person.a", c.id, t0)
+        return total / 400
+
+    assert timedelta(hours=14) < mean_first_nag(timedelta(days=1)) < timedelta(hours=21)
+    assert timedelta(days=4) < mean_first_nag(timedelta(days=7)) < timedelta(days=6)
+
+
+def test_changing_leeway_redraws_pending_nag(house, t0):
+    c = recurring(house, t0)
+    house.tick(t0, A)
+    house.update_chore("person.a", c.id, {"leeway": timedelta(minutes=1)}, t0)
+    assert c.nag.next_nag_at < t0 + timedelta(hours=1)
+    assert house.state.feed[-1].data == {"changes": {"leeway": [24.0, 1 / 60]}}

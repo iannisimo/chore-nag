@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import random
 from datetime import UTC, date, datetime, time, timedelta, tzinfo
 
@@ -79,13 +80,14 @@ def next_window_start(w: NagWindow, now: datetime, tz: tzinfo) -> datetime:
     raise AssertionError("unreachable: a weekday recurs within 8 days")
 
 
-def nag_delay(overdue: timedelta, s: Settings, rng: random.Random) -> timedelta:
-    """Random delay in [nag_min, nag_max], halving per day overdue down to nag_floor_factor."""
-    days = max(overdue, timedelta(0)) / timedelta(days=1)
-    f = max(s.nag_floor_factor, 0.5**days)
-    lo = (s.nag_min * f).total_seconds()
-    hi = (s.nag_max * f).total_seconds()
-    return timedelta(seconds=rng.uniform(lo, hi))
+def nag_rate(leeway: timedelta, s: Settings) -> float:
+    """Nags per second such that P(at least one nag within `leeway`) = s.nag_chance."""
+    return -math.log(1 - s.nag_chance) / leeway.total_seconds()
+
+
+def nag_delay(leeway: timedelta, s: Settings, rng: random.Random) -> timedelta:
+    """Memoryless (exponential) delay to the next nag; the rate never changes while overdue."""
+    return timedelta(seconds=rng.expovariate(nag_rate(leeway, s)))
 
 
 def early_fraction(chore: Chore, now: datetime) -> float:

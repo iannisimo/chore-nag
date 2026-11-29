@@ -21,8 +21,7 @@ from .const import (
     AVAILABLE,
     CONF_AVAILABILITY_OPTIONS,
     CONF_MIN_GAP,
-    CONF_NAG_MAX,
-    CONF_NAG_MIN,
+    CONF_NAG_CHANCE,
     CONF_NOTIFY_SERVICE,
     CONF_PARTICIPANTS,
     CONF_PERSON,
@@ -68,8 +67,7 @@ def noop(house: House, now: datetime) -> None:
 def settings_from_options(options: dict[str, Any]) -> Settings:
     o = {**DEFAULT_OPTIONS, **options}
     return Settings(
-        nag_min=timedelta(minutes=o[CONF_NAG_MIN]),
-        nag_max=timedelta(minutes=o[CONF_NAG_MAX]),
+        nag_chance=o[CONF_NAG_CHANCE] / 100,
         min_gap=timedelta(minutes=o[CONF_MIN_GAP]),
         photo_bonus=float(o[CONF_PHOTO_BONUS]),
         skip_penalty=float(o[CONF_SKIP_PENALTY]),

@@ -17,6 +17,7 @@ export type Chore = {
   impossible: { by: string; at: string; reason: string | null; resume_at: string | null; after_parent: boolean } | null;
   last_recipient: string | null;
   early_fraction: number; // fraction of points a completion would earn right now
+  leeway_hours: number; // how long after due it's still fine; sets the nag rate
 };
 
 export type Scores = { month: string; points: Record<string, number>; initiative: Record<string, number> };
@@ -37,7 +38,13 @@ export type State = {
   chores: Chore[];
   scores: Scores;
   hall_of_fame: HallOfFameEntry[];
-  settings: { skips_in_feed: boolean; photo_bonus: number; return_options: ReturnAfter[]; debug?: boolean };
+  settings: {
+    skips_in_feed: boolean;
+    photo_bonus: number;
+    nag_chance: number; // chance of at least one nag within a chore's leeway (0..1)
+    return_options: ReturnAfter[];
+    debug?: boolean;
+  };
 };
 
 // Service payloads (contract "Mutations").
@@ -50,6 +57,7 @@ export type ChoreData = {
   delay_hours?: number;
   parent_id?: string | null;
   nag_window?: NagWindow | null;
+  leeway_hours?: number;
 };
 
 // The subset of Home Assistant's frontend `hass` object we rely on.

@@ -24,6 +24,7 @@ type Chore = {
   impossible: { by: string; at: string; reason: string | null; resume_at: string | null; after_parent: boolean } | null;
   last_recipient: string | null;
   early_fraction: number;            // fraction of points a completion would earn right now
+  leeway_hours: number;              // how long after due it's still fine (default 24); sets the nag rate
 };
 
 type Scores = { month: string; points: Record<string, number>; initiative: Record<string, number> };
@@ -42,7 +43,7 @@ type State = {
   chores: Chore[];
   scores: Scores;
   hall_of_fame: HallOfFameEntry[];
-  settings: { skips_in_feed: boolean; photo_bonus: number; return_options: ["1d", "3d", "1w", "after_parent"] };
+  settings: { skips_in_feed: boolean; photo_bonus: number; nag_chance: number /* 0..1, chance of ≥1 nag within leeway */; return_options: ["1d", "3d", "1w", "after_parent"] };
 };
 ```
 
@@ -61,7 +62,7 @@ The acting participant is resolved from the calling HA user; `participant` (a `p
 
 | service | data |
 |---|---|
-| `create_chore` | `name`, `points`, `area?`, `schedule_type: "recurring"\|"triggered"\|"manual"`, `interval_days?`, `delay_hours?`, `parent_id?`, `nag_window?: NagWindow` |
+| `create_chore` | `name`, `points`, `area?`, `schedule_type: "recurring"\|"triggered"\|"manual"`, `interval_days?`, `delay_hours?`, `parent_id?`, `nag_window?: NagWindow`, `leeway_hours?` (default 24) |
 | `update_chore` | `chore_id` + any field of `create_chore` (`nag_window: null` removes it) |
 | `delete_chore` | `chore_id` |
 | `complete` | `chore_id`, `photo_id?`, `participant?` |

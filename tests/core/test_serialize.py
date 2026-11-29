@@ -75,3 +75,12 @@ def test_new_state_is_empty():
     assert s.scores.month == "2026-11"
     assert not s.chores and not s.participants and not s.feed and not s.skips and not s.hall_of_fame
     assert not s.scores.points and not s.scores.initiative
+
+
+def test_leeway_roundtrip_and_default_for_old_data():
+    st = new_state("2026-11")
+    st.chores["f"] = Chore("f", "Fridge", 5, Recurring(timedelta(days=30)), T, leeway=timedelta(days=7))
+    data = json.loads(json.dumps(state_to_dict(st)))
+    assert state_from_dict(data).chores["f"].leeway == timedelta(days=7)
+    del data["chores"][0]["leeway"]  # saved before leeway existed
+    assert state_from_dict(data).chores["f"].leeway == timedelta(days=1)

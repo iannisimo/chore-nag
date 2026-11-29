@@ -85,6 +85,20 @@ export function joinNames(ids: string[], names: Record<string, string>): string 
   return ids.map((id) => nameOf(id, names)).join(" & ");
 }
 
+/** "12 h", "1 day", "2 weeks". */
+export function durationLabel(hours: number): string {
+  const plural = (n: number, unit: string) => `${formatPoints(n)} ${unit}${n === 1 ? "" : "s"}`;
+  if (hours >= 168 && hours % 168 === 0) return plural(hours / 168, "week");
+  if (hours >= 24 && hours % 24 === 0) return plural(hours / 24, "day");
+  if (hours >= 48) return plural(Math.round((hours / 24) * 10) / 10, "day");
+  return `${formatPoints(Math.round(hours * 10) / 10)} h`;
+}
+
+/** Average time between nags for a leeway: leeway / -ln(1 - chance). */
+export function meanNagGapHours(leewayHours: number, chance: number): number {
+  return leewayHours / -Math.log(1 - chance);
+}
+
 function changeValue(v: unknown): string | null {
   if (v === null || v === undefined || v === "") return "none";
   if (typeof v === "number") return formatPoints(v);
@@ -97,7 +111,9 @@ function describeChanges(changes: unknown): string {
   const parts: string[] = [];
   for (const [field, pair] of Object.entries(changes as Record<string, unknown>)) {
     const label = field.replace(/_/g, " ");
-    if (Array.isArray(pair) && pair.length === 2) {
+    if (field === "leeway" && Array.isArray(pair) && pair.every((x) => typeof x === "number")) {
+      parts.push(`leeway ${durationLabel(pair[0] as number)} → ${durationLabel(pair[1] as number)}`);
+    } else if (Array.isArray(pair) && pair.length === 2) {
       const a = changeValue(pair[0]);
       const b = changeValue(pair[1]);
       parts.push(a !== null && b !== null ? `${label} ${a} → ${b}` : label);

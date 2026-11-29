@@ -92,6 +92,7 @@ export function makeChore(over: Partial<Chore> & { id: string; name: string }): 
     impossible: null,
     last_recipient: null,
     early_fraction: 1,
+    leeway_hours: 24,
     ...over,
   };
 }
@@ -126,7 +127,7 @@ export function makeState(over: Partial<State> = {}): State {
     ],
     scores: { month: "2026-11", points: { "person.ann": 36, "person.bob": 40 }, initiative: { "person.ann": 2 } },
     hall_of_fame: [],
-    settings: { skips_in_feed: false, photo_bonus: 0.2, return_options: ["1d", "3d", "1w", "after_parent"] },
+    settings: { skips_in_feed: false, photo_bonus: 0.2, nag_chance: 0.75, return_options: ["1d", "3d", "1w", "after_parent"] },
     ...over,
   };
 }

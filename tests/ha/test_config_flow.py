@@ -10,8 +10,7 @@ from custom_components.chore_nag.const import DEFAULT_OPTIONS, DOMAIN
 
 EXPECTED_DEFAULTS = {
     "participants": [],
-    "nag_min": 20,
-    "nag_max": 60,
+    "nag_chance": 75,
     "min_gap": 5,
     "photo_bonus": 0.2,
     "skip_penalty": 1.0,
@@ -132,11 +131,11 @@ async def test_settings_step(hass, setup_ha):
     result = await _open_menu(hass, entry, "settings")
     assert result["type"] is FlowResultType.FORM
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"], _settings_input(nag_min=10, skips_in_feed=True)
+        result["flow_id"], _settings_input(nag_chance=90, skips_in_feed=True)
     )
     await hass.async_block_till_done()
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert entry.options["nag_min"] == 10
+    assert entry.options["nag_chance"] == 90
     assert entry.options["skips_in_feed"] is True
     assert entry.options["participants"] == []
 
@@ -151,11 +150,12 @@ async def test_availability_must_include_available(hass, setup_ha):
     assert result["errors"] == {"availability_options": "need_available"}
 
 
-async def test_nag_range_validated(hass, setup_ha):
+async def test_settings_drop_old_nag_range(hass, setup_ha):
+    """nag_min/nag_max (pre-leeway) are removed from the options on the next save."""
     entry = await _entry(hass)
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "nag_min": 20, "nag_max": 60})
     result = await _open_menu(hass, entry, "settings")
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"], _settings_input(nag_min=90, nag_max=60)
-    )
-    assert result["type"] is FlowResultType.FORM
-    assert result["errors"] == {"nag_max": "nag_range"}
+    result = await hass.config_entries.options.async_configure(result["flow_id"], _settings_input())
+    await hass.async_block_till_done()
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert "nag_min" not in entry.options and "nag_max" not in entry.options
