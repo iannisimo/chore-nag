@@ -16,10 +16,13 @@ import { formatPoints, returnLabel } from "../format";
 import { define, haAlert, haButton, haIconButton, isDefined } from "../ha";
 import type { ChoreNagStore } from "../store";
 import { sharedStyles } from "../styles";
+import { shrinkPhoto } from "../photo";
 import type { Chore, ReturnAfter } from "../types";
-import "./camera-capture";
 
-type Mode = "actions" | "camera" | "impossible" | "after";
+const formatSize = (bytes: number) =>
+  bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+
+type Mode = "actions" | "impossible" | "after";
 
 /**
  * Actions for one chore: Done, Done with photo, Mark impossible; after a completion it lists
@@ -35,6 +38,7 @@ export class ChoreNagActionsDialog extends LitElement {
     _returnAfter: { state: true },
     _reason: { state: true },
     _busy: { state: true },
+    _photoSize: { state: true },
     _completed: { state: true },
   };
 
@@ -121,6 +125,7 @@ export class ChoreNagActionsDialog extends LitElement {
   declare _returnAfter: ReturnAfter | null;
   declare _reason: string;
   declare _busy: string | null;
+  declare _photoSize: number | null;
   declare _completed: { id: string; name: string } | null;
 
   constructor() {
@@ -135,6 +140,7 @@ export class ChoreNagActionsDialog extends LitElement {
     this._returnAfter = null;
     this._reason = "";
     this._busy = null;
+    this._photoSize = null;
     this._completed = null;
   }
 
@@ -165,12 +171,20 @@ export class ChoreNagActionsDialog extends LitElement {
   }
 
   private async complete(chore: Chore, photo?: File) {
-    this._busy = photo ? "photo" : chore.id;
+    this._busy = photo ? "photo-processing" : chore.id;
+    this._photoSize = null;
     const ok = await this.store.run(async () => {
-      const photoId = photo ? await api.uploadPhoto(this.store.hass, photo) : undefined;
+      let photoId: string | undefined;
+      if (photo) {
+        const small = await shrinkPhoto(photo);
+        this._photoSize = small.size;
+        this._busy = "photo-uploading";
+        photoId = await api.uploadPhoto(this.store.hass, small);
+      }
       await api.complete(this.store.hass, chore.id, photoId);
     });
     this._busy = null;
+    this._photoSize = null;
     if (ok && this._mode !== "after") {
       this._completed = { id: chore.id, name: chore.name };
       this._mode = "after";
@@ -198,35 +212,12 @@ export class ChoreNagActionsDialog extends LitElement {
     if (file) void this.complete(chore, file);
   }
 
-  /** In-page camera (webviews may ignore `capture`); it explains itself when the camera can't open. */
+  /**
+   * Opens the system camera app: `capture` makes the Companion app (2026.11+) and browsers launch the
+   * camera directly. Older Companion app versions ignore it and show their file picker.
+   */
   private choosePhoto() {
-    this._mode = "camera";
-  }
-
-  private pickFile() {
-    this.renderRoot.querySelector<HTMLInputElement>("input[data-gallery]")?.click();
-  }
-
-  private renderCamera(chore: Chore): TemplateResult {
-    return html`
-      <chore-nag-camera
-        @camera-photo=${(e: CustomEvent<{ file: File }>) => {
-          this._mode = "actions";
-          void this.complete(chore, e.detail.file);
-        }}
-        @camera-gallery=${() => this.pickFile()}
-        @camera-cancel=${() => (this._mode = "actions")}
-      ></chore-nag-camera>
-      ${this.fileInputs(chore)}
-    `;
-  }
-
-  private fileInputs(chore: Chore): TemplateResult {
-    const onChange = (e: Event) => {
-      this._mode = "actions";
-      this.onPhoto(e, chore);
-    };
-    return html`<input class="hidden-input" type="file" accept="image/*" data-gallery @change=${onChange} />`;
+    this.renderRoot.querySelector<HTMLInputElement>("input[data-photo]")?.click();
   }
 
   private renderActions(chore: Chore): TemplateResult {
@@ -258,7 +249,21 @@ export class ChoreNagActionsDialog extends LitElement {
             })
           : nothing}
       </div>
-      ${this._busy === "photo" ? html`<p class="status" role="status">Uploading photo…</p>` : nothing}
+      <input
+        class="hidden-input"
+        type="file"
+        accept="image/*"
+        capture="environment"
+        data-photo
+        @change=${(e: Event) => this.onPhoto(e, chore)}
+      />
+      ${this._busy === "photo-processing"
+        ? html`<p class="status" role="status" data-photo-status>Processing photo…</p>`
+        : this._busy === "photo-uploading"
+          ? html`<p class="status" role="status" data-photo-status>
+              Uploading photo${this._photoSize ? ` (${formatSize(this._photoSize)})` : ""}…
+            </p>`
+          : nothing}
     `;
   }
 
@@ -344,7 +349,6 @@ export class ChoreNagActionsDialog extends LitElement {
     if (this._mode === "after") body = this.renderAfter();
     else if (!chore) body = html`<p class="intro">This chore no longer exists.</p>`;
     else if (this._mode === "impossible") body = this.renderImpossible(chore);
-    else if (this._mode === "camera") body = this.renderCamera(chore);
     else body = this.renderActions(chore);
 
     const content = html`

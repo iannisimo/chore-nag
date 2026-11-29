@@ -119,6 +119,7 @@ A shared, chronological log visible to all: completions (with photos), impossibl
 
 ### 6.9 Photos
 Stored locally under the HA media folder (`/media/chore_nag/<YYYY-MM>/`), served only to authenticated HA users, and **deleted when the month rolls over** (**builder's call**).
+"Done with photo" opens the **system camera app** (`capture`; Companion app 2026.11+). Photos are **shrunk to 720p** (fit in 1280×720, EXIF orientation kept, JPEG) in the browser before upload; the dialog shows "Processing photo…" then "Uploading photo (size)…". Undecodable formats are uploaded as-is.
 
 ## 7. HA surface (all builder's calls unless noted)
 

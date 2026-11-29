@@ -105,6 +105,36 @@ describe("chore-nag-panel: actions dialog", () => {
     expect(byText(el, "[data-action]", "Done with photo (+20%)")).not.toBeNull();
   });
 
+  it("Done with photo asks for the system camera, then uploads and completes", async () => {
+    const { el, hass } = await mount();
+    await openDialog(el, "bathroom");
+    const input = deepQuery<HTMLInputElement>(el, "input[data-photo]")!;
+    expect(input.getAttribute("accept")).toBe("image/*");
+    expect(input.getAttribute("capture")).toBe("environment");
+    let opened = false;
+    input.addEventListener("click", () => (opened = true));
+    click(byText(el, "[data-action]", "Done with photo (+20%)"));
+    expect(opened).toBe(true);
+    let release!: () => void;
+    const uploaded = new Promise<void>((r) => (release = r));
+    const respond = hass.fetchResponse;
+    hass.fetchResponse = () => uploaded.then(() => respond());
+    const file = new File(["x"], "photo.jpg", { type: "image/jpeg" });
+    Object.defineProperty(input, "files", { value: [file], configurable: true });
+    input.dispatchEvent(new Event("change"));
+    await settle(el);
+    expect(deepText(deepQuery(el, "[data-photo-status]")!)).toMatch(/Processing photo…|Uploading photo \(1 KB\)…/);
+    await settle(el);
+    expect(deepText(deepQuery(el, "[data-photo-status]")!)).toContain("Uploading photo (1 KB)…");
+    release();
+    await settle(el);
+    await settle(el);
+    expect(deepQuery(el, "[data-photo-status]")).toBeNull();
+    expect(hass.serviceCalls).toEqual([
+      { domain: "chore_nag", service: "complete", data: { chore_id: "bathroom", photo_id: "2026-11/abc.jpg" } },
+    ]);
+  });
+
   it("after completing, lists the other due chores under Also due", async () => {
     const st = makeState();
     const hass = makeFakeHass(st);

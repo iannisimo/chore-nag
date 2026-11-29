@@ -9,7 +9,7 @@ export interface FakeHass extends HomeAssistant {
   fetchCalls: { path: string; init?: RequestInit }[];
   ws: Record<string, WsHandler>;
   services: Record<string, ServiceHandler>;
-  fetchResponse: () => Response;
+  fetchResponse: () => Response | Promise<Response>;
   subscriptions: { msg: Record<string, unknown>; cb: (m: unknown) => void; active: boolean }[];
   /** Push a message to every active subscription. */
   push(msg?: unknown): void;
