@@ -1,5 +1,6 @@
 import { LitElement, css, html, nothing } from "lit";
 import { dueChores, dueLabel, subline } from "./chores";
+import "./components/timer-card";
 import { formatInitiative, formatPoints, leaderboard } from "./format";
 import { define, haAlert, haButton } from "./ha";
 import { ChoreNagStore } from "./store";
@@ -131,6 +132,14 @@ export class ChoreNagCard extends LitElement {
           ? nothing
           : html`<div class="empty">Loading…</div>`
         : html`
+            <chore-nag-timer-card
+              bare
+              .store=${store}
+              .now=${now}
+              ?readOnly=${readOnly}
+              @open-timer=${(e: CustomEvent<{ id: string }>) =>
+                navigate(`${PANEL_PATH}?timer=${encodeURIComponent(e.detail.id)}`)}
+            ></chore-nag-timer-card>
             ${shown.length === 0
               ? html`<div class="empty">Nothing is due.</div>`
               : shown.map(

@@ -12,7 +12,7 @@ from custom_components.chore_nag.core import Effects, SkipEntry
 
 from .conftest import create_recurring, make_options
 
-STATE_KEYS = {"me", "participants", "chores", "scores", "hall_of_fame", "settings"}
+STATE_KEYS = {"me", "participants", "chores", "scores", "hall_of_fame", "settings", "timers"}
 CHORE_KEYS = {
     "id", "name", "area", "points", "schedule", "nag_window", "status", "due_at", "last_completed_at",
     "impossible", "last_recipient", "early_fraction", "leeway_hours",
@@ -78,7 +78,7 @@ async def test_state_matches_contract(hass, coordinator, hass_ws_client, hass_ad
     assert state["scores"] == {"month": "2026-11", "points": {}, "initiative": {}}
     assert state["hall_of_fame"] == []
     assert state["settings"] == {
-        "skips_in_feed": False, "debug": False, "photo_bonus": 0.2, "nag_chance": 0.75, "return_options": ["1d", "3d", "1w", "after_parent"],
+        "skips_in_feed": False, "debug": False, "photo_bonus": 0.2, "nag_chance": 0.75, "timer_points_per_minute": 0.5, "return_options": ["1d", "3d", "1w", "after_parent"],
     }
 
 

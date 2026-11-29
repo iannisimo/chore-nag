@@ -24,6 +24,7 @@ from .const import (
     CONF_QUIET_START,
     CONF_SKIP_PENALTY,
     CONF_SKIPS_IN_FEED,
+    CONF_TIMER_POINTS,
     CONF_DEBUG,
     CONF_SNOOZE_MINUTES,
     CONF_SNOOZE_PENALTY,
@@ -33,7 +34,7 @@ from .const import (
 
 _INT_MINUTES = (CONF_MIN_GAP, CONF_SNOOZE_MINUTES)
 _REMOVED_OPTIONS = ("nag_min", "nag_max")  # replaced by per-chore leeway + nag_chance
-_FLOATS = (CONF_PHOTO_BONUS, CONF_SKIP_PENALTY, CONF_SNOOZE_PENALTY)
+_FLOATS = (CONF_PHOTO_BONUS, CONF_SKIP_PENALTY, CONF_SNOOZE_PENALTY, CONF_TIMER_POINTS)
 
 
 def _minutes(min_value: int) -> selector.NumberSelector:
@@ -117,6 +118,7 @@ class ChoreNagOptionsFlow(OptionsFlow):
                 vol.Required(CONF_SKIP_PENALTY, default=options[CONF_SKIP_PENALTY]): _number(0, 100, 0.1),
                 vol.Required(CONF_SNOOZE_PENALTY, default=options[CONF_SNOOZE_PENALTY]): _number(0, 100, 0.1),
                 vol.Required(CONF_SNOOZE_MINUTES, default=options[CONF_SNOOZE_MINUTES]): _minutes(1),
+                vol.Required(CONF_TIMER_POINTS, default=options[CONF_TIMER_POINTS]): _number(0, 100, 0.05),
                 vol.Required(CONF_SKIPS_IN_FEED, default=options[CONF_SKIPS_IN_FEED]): selector.BooleanSelector(),
                 vol.Required(CONF_DEBUG, default=options[CONF_DEBUG]): selector.BooleanSelector(),
                 vol.Required(

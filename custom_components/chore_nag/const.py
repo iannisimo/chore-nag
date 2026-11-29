@@ -28,6 +28,7 @@ CONF_SKIP_PENALTY: Final = "skip_penalty"
 CONF_SNOOZE_PENALTY: Final = "snooze_penalty"
 CONF_SNOOZE_MINUTES: Final = "snooze_minutes"
 CONF_SKIPS_IN_FEED: Final = "skips_in_feed"
+CONF_TIMER_POINTS: Final = "timer_points_per_minute"
 CONF_AVAILABILITY_OPTIONS: Final = "availability_options"
 CONF_DEBUG: Final = "debug"  # temporary debug mode
 
@@ -44,6 +45,7 @@ DEFAULT_OPTIONS: Final[dict[str, Any]] = {
     CONF_SNOOZE_PENALTY: 0.5,
     CONF_SNOOZE_MINUTES: 30,
     CONF_SKIPS_IN_FEED: False,
+    CONF_TIMER_POINTS: 0.5,
     CONF_AVAILABILITY_OPTIONS: list(DEFAULT_AVAILABILITY_OPTIONS),
     CONF_DEBUG: False,
 }

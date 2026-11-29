@@ -64,3 +64,11 @@ export function byText<T extends Element = HTMLElement>(root: Element, selector:
     }) ?? null
   );
 }
+
+export function setInput(el: Element, selector: string, value: string): void {
+  const input = deepQuery<HTMLInputElement | HTMLSelectElement>(el, selector);
+  if (!input) throw new Error(`no input ${selector}`);
+  input.value = value;
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+}

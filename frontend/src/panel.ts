@@ -6,6 +6,8 @@ import "./components/feed-view";
 import "./components/hall-of-fame";
 import "./components/leaderboard";
 import "./components/skips-view";
+import "./components/timer-card";
+import "./components/timer-dialog";
 import "./components/debug-view"; // debug mode (temporary)
 import { choreById } from "./chores";
 import { define, haAlert } from "./ha";
@@ -36,6 +38,7 @@ export class ChoreNagPanel extends LitElement {
     panel: { attribute: false },
     _tab: { state: true },
     _dialogId: { state: true },
+    _timerId: { state: true },
     _now: { state: true },
   };
 
@@ -135,6 +138,7 @@ export class ChoreNagPanel extends LitElement {
   declare panel: unknown;
   declare _tab: Tab;
   declare _dialogId: string | null;
+  declare _timerId: string | null;
   declare _now: Date;
 
   store: ChoreNagStore | null = null;
@@ -154,6 +158,7 @@ export class ChoreNagPanel extends LitElement {
     this.narrow = false;
     this._tab = "due";
     this._dialogId = null;
+    this._timerId = null;
     this._now = new Date();
   }
 
@@ -217,20 +222,27 @@ export class ChoreNagPanel extends LitElement {
     history.replaceState(history.state, "", `${pathname}${search}#${tab}`);
   }
 
-  /** `?chore=<id>` (notification "Open") opens that chore's dialog once. */
+  /** `?chore=<id>` / `?timer=<id>` (notification "Open", the card) open that dialog once. */
   private handleDeepLink() {
     if (this.deepLinkHandled || !this.store?.state) return;
     this.deepLinkHandled = true;
     const params = new URLSearchParams(window.location.search);
     const id = params.get("chore");
-    if (!id) return;
+    const timerId = params.get("timer");
+    if (!id && !timerId) return;
     params.delete("chore");
+    params.delete("timer");
     const qs = params.toString();
     const { pathname, hash } = window.location;
     history.replaceState(history.state, "", `${pathname}${qs ? `?${qs}` : ""}${hash}`);
-    if (this.store.state.me !== null && choreById(this.store.state, id)) {
+    const state = this.store.state;
+    if (state.me === null) return;
+    if (id && choreById(state, id)) {
       this._tab = "due";
       this._dialogId = id;
+    } else if (timerId && state.timers?.some((t) => t.id === timerId && t.participant === state.me)) {
+      this._tab = "due";
+      this._timerId = timerId;
     }
   }
 
@@ -238,7 +250,8 @@ export class ChoreNagPanel extends LitElement {
     const store = this.store!;
     switch (tab) {
       case "due":
-        return html`<chore-nag-due-list
+        return html`<chore-nag-timer-card .store=${store} .now=${this._now} ?readOnly=${readOnly}></chore-nag-timer-card>
+          <chore-nag-due-list
           .store=${store}
           .now=${this._now}
           ?readOnly=${readOnly}
@@ -291,7 +304,7 @@ export class ChoreNagPanel extends LitElement {
           )}
         </div>
       </div>
-      <div class="content">
+      <div class="content" @open-timer=${(e: CustomEvent<{ id: string }>) => (this._timerId = e.detail.id)}>
         ${store?.error ? haAlert(store.error, "error", () => store.clearError()) : nothing}
         ${state && readOnly ? haAlert(NOT_PARTICIPANT, "info") : nothing}
         ${!state
@@ -309,6 +322,14 @@ export class ChoreNagPanel extends LitElement {
             @dialog-closed=${() => (this._dialogId = null)}
             @open-chore=${(e: CustomEvent<{ id: string }>) => (this._dialogId = e.detail.id)}
           ></chore-nag-actions-dialog>`
+        : nothing}
+      ${this._timerId && !readOnly
+        ? html`<chore-nag-timer-dialog
+            data-open-timer=${this._timerId}
+            .store=${store}
+            .timerId=${this._timerId}
+            @dialog-closed=${() => (this._timerId = null)}
+          ></chore-nag-timer-dialog>`
         : nothing}
     `;
   }

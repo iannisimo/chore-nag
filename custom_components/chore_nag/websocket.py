@@ -97,6 +97,17 @@ def state_view(coordinator: ChoreNagCoordinator, user_id: str | None) -> dict[st
         "participants": participants,
         "chores": [chore_view(c, now) for c in house.state.chores.values()],
         "scores": {"month": scores.month, "points": dict(scores.points), "initiative": dict(scores.initiative)},
+        "timers": [
+            {
+                "id": t.id,
+                "participant": t.participant,
+                "name": t.name,
+                "started_at": _iso(t.started_at),
+                "ended_at": _iso(t.ended_at),
+                "points": t.points,
+            }
+            for t in sorted(house.state.timers.values(), key=lambda t: t.started_at)
+        ],
         "hall_of_fame": [
             {"month": e.month, "title": e.title, "winners": list(e.winners), "score": e.score}
             for e in house.state.hall_of_fame
@@ -106,6 +117,7 @@ def state_view(coordinator: ChoreNagCoordinator, user_id: str | None) -> dict[st
             "debug": bool(coordinator.options[CONF_DEBUG]),
             "photo_bonus": house.settings.photo_bonus,
             "nag_chance": house.settings.nag_chance,
+            "timer_points_per_minute": house.settings.timer_points_per_minute,
             "return_options": [r.value for r in ReturnAfter],
         },
     }

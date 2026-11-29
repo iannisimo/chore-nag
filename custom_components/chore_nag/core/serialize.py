@@ -6,6 +6,7 @@ from datetime import datetime, time, timedelta
 from typing import Any
 
 from .models import (
+    Timer,
     DEFAULT_LEEWAY,
     Chore,
     FeedEntry,
@@ -231,6 +232,19 @@ def state_to_dict(state: HouseState) -> dict:
             {"month": e.month, "title": e.title, "winners": list(e.winners), "score": e.score}
             for e in state.hall_of_fame
         ],
+        "timers": [
+            {
+                "id": t.id,
+                "participant": t.participant,
+                "name": t.name,
+                "started_at": dt_to(t.started_at),
+                "ended_at": dt_to(t.ended_at),
+                "points": t.points,
+                "next_notify_at": dt_to(t.next_notify_at),
+                "last_notified_at": dt_to(t.last_notified_at),
+            }
+            for t in state.timers.values()
+        ],
     }
 
 
@@ -264,4 +278,17 @@ def state_from_dict(data: dict) -> HouseState:
             HallOfFameEntry(month=e["month"], title=e["title"], winners=list(e["winners"]), score=e["score"])
             for e in data.get("hall_of_fame", [])
         ],
+        timers={
+            t["id"]: Timer(
+                id=t["id"],
+                participant=t["participant"],
+                name=t["name"],
+                started_at=dt_from(t["started_at"]),
+                ended_at=dt_from(t.get("ended_at")),
+                points=t.get("points", 0.0),
+                next_notify_at=dt_from(t.get("next_notify_at")),
+                last_notified_at=dt_from(t.get("last_notified_at")),
+            )
+            for t in data.get("timers", [])
+        },
     )

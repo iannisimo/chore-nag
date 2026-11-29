@@ -121,6 +121,7 @@ export function renderFeedRows(
   names: Record<string, string>,
   now: Date,
   hass: HomeAssistant,
+  trailing: (e: FeedEntry) => unknown = () => nothing,
 ) {
   return entries.map((e) => {
     const photo = e.kind === "chore_completed" && typeof e.data?.photo_id === "string" ? (e.data.photo_id as string) : null;
@@ -130,6 +131,7 @@ export function renderFeedRows(
         <div class="line2" title=${new Date(e.at).toLocaleString()}>${relativeTime(e.at, now)}</div>
       </div>
       ${photo ? html`<chore-nag-photo .hass=${hass} .photoId=${photo}></chore-nag-photo>` : nothing}
+      ${trailing(e)}
     </div>`;
   });
 }
@@ -152,6 +154,19 @@ export class ChoreNagFeedView extends LitElement {
     this._loadingMore = false;
   }
 
+  /** Own timed chores of this month: the end time can still be corrected. */
+  private editTimer(e: FeedEntry) {
+    const state = this.store.state;
+    const id = e.kind === "timed_chore" ? (e.data?.timer_id as string | undefined) : undefined;
+    if (!state || !id || e.actor !== state.me) return nothing;
+    if (!state.timers?.some((t) => t.id === id && t.ended_at !== null)) return nothing;
+    return haButton(
+      "Edit end",
+      () => this.dispatchEvent(new CustomEvent("open-timer", { detail: { id }, bubbles: true, composed: true })),
+      { action: "timer-edit", id, label: `Edit end time: ${e.chore_name ?? "timed chore"}` },
+    );
+  }
+
   private async more() {
     this._loadingMore = true;
     await this.store.loadMoreFeed();
@@ -166,7 +181,7 @@ export class ChoreNagFeedView extends LitElement {
       <h2 class="card-header">Feed</h2>
       ${store.feed.length === 0
         ? html`<div class="empty">Nothing has happened yet.</div>`
-        : renderFeedRows(store.feed, names, this.now, store.hass)}
+        : renderFeedRows(store.feed, names, this.now, store.hass, (e) => this.editTimer(e))}
       ${store.feedHasMore && store.feed.length
         ? html`<div class="more">
             ${haButton("Load more", () => this.more(), { action: "load-more", disabled: this._loadingMore })}

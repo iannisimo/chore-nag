@@ -29,6 +29,7 @@
           "skip_penalty": "Initiative lost per skipped nag",
           "snooze_penalty": "Initiative lost per snooze",
           "snooze_minutes": "Snooze duration",
+          "timer_points_per_minute": "Points per minute for timed chores",
           "skips_in_feed": "Show skips in the main feed",
           "debug": "Debug mode (adds debug actions to the panel; actions affect the game for real)",
           "availability_options": "Availability options"
@@ -228,6 +229,70 @@
         "chore_id": {
           "name": "Chore",
           "description": "Id of the chore."
+        }
+      }
+    },
+    "start_timer": {
+      "name": "Start timed chore",
+      "description": "Start timing an ad-hoc chore. Points on stop are minutes × points per minute, plus initiative.",
+      "fields": {
+        "name": {
+          "name": "Name",
+          "description": "What you're doing (required)."
+        },
+        "participant": {
+          "name": "Participant",
+          "description": "Act as this person instead of the calling user."
+        }
+      }
+    },
+    "stop_timer": {
+      "name": "Stop timed chore",
+      "description": "Stop a running timed chore and credit its points.",
+      "fields": {
+        "timer_id": {
+          "name": "Timer",
+          "description": "Id of the timed chore (from start_timer or the state)."
+        },
+        "ended_at": {
+          "name": "End time",
+          "description": "When you actually finished (default now). Not before the start, not in the future."
+        },
+        "participant": {
+          "name": "Participant",
+          "description": "Act as this person instead of the calling user."
+        }
+      }
+    },
+    "set_timer_end": {
+      "name": "Change timed chore end",
+      "description": "Correct the end time of a stopped timed chore this month; points are recomputed.",
+      "fields": {
+        "timer_id": {
+          "name": "Timer",
+          "description": "Id of the timed chore (from start_timer or the state)."
+        },
+        "ended_at": {
+          "name": "End time",
+          "description": "When you actually finished. Not before the start, not in the future."
+        },
+        "participant": {
+          "name": "Participant",
+          "description": "Act as this person instead of the calling user."
+        }
+      }
+    },
+    "cancel_timer": {
+      "name": "Cancel timed chore",
+      "description": "Discard a running timed chore without points.",
+      "fields": {
+        "timer_id": {
+          "name": "Timer",
+          "description": "Id of the timed chore (from start_timer or the state)."
+        },
+        "participant": {
+          "name": "Participant",
+          "description": "Act as this person instead of the calling user."
         }
       }
     },

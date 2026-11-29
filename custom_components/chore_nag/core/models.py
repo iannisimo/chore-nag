@@ -13,6 +13,7 @@ EVENT_CHORE_DUE = "chore_nag_chore_due"
 EVENT_NAG_SENT = "chore_nag_nag_sent"
 EVENT_CHORE_COMPLETED = "chore_nag_chore_completed"
 EVENT_TITLE_AWARDED = "chore_nag_title_awarded"
+EVENT_TIMER_STOPPED = "chore_nag_timer_stopped"
 
 
 DEFAULT_LEEWAY = timedelta(days=1)
@@ -125,6 +126,27 @@ class Scores:
     initiative: dict[str, float]
 
 
+TIMER_RESEND = timedelta(minutes=3)
+
+
+@dataclass
+class Timer:
+    """An ad-hoc timed chore. Kept after stopping (end time editable) until the month rolls over."""
+
+    id: str
+    participant: str
+    name: str
+    started_at: datetime
+    ended_at: datetime | None = None
+    points: float = 0.0
+    next_notify_at: datetime | None = None  # running only: next silent re-send of the notification
+    last_notified_at: datetime | None = None
+
+    @property
+    def running(self) -> bool:
+        return self.ended_at is None
+
+
 @dataclass
 class HouseState:
     chores: dict[str, Chore]
@@ -133,6 +155,7 @@ class HouseState:
     feed: list[FeedEntry]
     skips: list[SkipEntry]
     hall_of_fame: list[HallOfFameEntry]
+    timers: dict[str, Timer] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -144,6 +167,7 @@ class Settings:
     skip_penalty: float = 1.0
     snooze_penalty: float = 0.5
     snooze_duration: timedelta = timedelta(minutes=30)
+    timer_points_per_minute: float = 0.5
     retention: timedelta = timedelta(days=365)
 
 
@@ -160,12 +184,21 @@ class Nag:
     participant_id: str
 
 
+@dataclass(frozen=True)
+class TimerNotice:
+    timer_id: str
+    participant_id: str
+    resend: bool = False  # silent replacement of the running notification
+
+
 @dataclass
 class Effects:
     notify: list[Nag] = field(default_factory=list)
     clear: list[Nag] = field(default_factory=list)
     announce: list[str] = field(default_factory=list)
     events: list[tuple[str, dict]] = field(default_factory=list)
+    timer_notify: list[TimerNotice] = field(default_factory=list)
+    timer_clear: list[TimerNotice] = field(default_factory=list)
 
     def merge(self, other: Effects) -> Effects:
         """Extend self in place with other's effects; returns self."""
@@ -173,6 +206,8 @@ class Effects:
         self.clear.extend(other.clear)
         self.announce.extend(other.announce)
         self.events.extend(other.events)
+        self.timer_notify.extend(other.timer_notify)
+        self.timer_clear.extend(other.timer_clear)
         return self
 
 
@@ -198,3 +233,7 @@ class InvalidReturn(ChoreNagError):
 
 class InvalidChore(ChoreNagError):
     pass
+
+
+class TimerError(ChoreNagError):
+    """Unknown timer, a second running timer, someone else's timer, or an invalid end time."""

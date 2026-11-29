@@ -27,12 +27,15 @@ type Chore = {
   leeway_hours: number;              // how long after due it's still fine (default 24); sets the nag rate
 };
 
+type Timer = { id: string; participant: string; name: string; started_at: string; ended_at: string | null; points: number };
+// running (ended_at null) and this month's stopped ones (end time still editable)
+
 type Scores = { month: string; points: Record<string, number>; initiative: Record<string, number> };
 type HallOfFameEntry = { month: string; title: "hardest_worker" | "most_independent"; winners: string[]; score: number };
 
 type FeedEntry = {
   at: string;
-  kind: "chore_created" | "chore_updated" | "chore_deleted" | "chore_completed" | "chore_impossible" | "title_awarded" | "skip";
+  kind: "chore_created" | "chore_updated" | "chore_deleted" | "chore_completed" | "chore_impossible" | "title_awarded" | "skip" | "timed_chore";
   actor: string | null; chore_id: string | null; chore_name: string | null;
   data: Record<string, unknown>;     // see plan 1 for per-kind data; chore_completed.data.photo_id may be set
 };
@@ -43,7 +46,8 @@ type State = {
   chores: Chore[];
   scores: Scores;
   hall_of_fame: HallOfFameEntry[];
-  settings: { skips_in_feed: boolean; photo_bonus: number; nag_chance: number /* 0..1, chance of ≥1 nag within leeway */; return_options: ["1d", "3d", "1w", "after_parent"] };
+  timers: Timer[];
+  settings: { skips_in_feed: boolean; photo_bonus: number; nag_chance: number /* 0..1, chance of ≥1 nag within leeway */; timer_points_per_minute: number; return_options: ["1d", "3d", "1w", "after_parent"] };
 };
 ```
 
@@ -69,6 +73,12 @@ The acting participant is resolved from the calling HA user; `participant` (a `p
 | `mark_impossible` | `chore_id`, `return_after: "1d"\|"3d"\|"1w"\|"after_parent"`, `reason?`, `participant?` |
 | `snooze` | `participant?` |
 | `make_due` | `chore_id` |
+| `start_timer` | `name` (required), `participant?` → response `{ timer_id }`; one running per person |
+| `stop_timer` | `timer_id`, `ended_at?` (ISO, default now; not before start, not in future), `participant?` |
+| `set_timer_end` | `timer_id`, `ended_at`, `participant?` — stopped timers of the current month; points recomputed |
+| `cancel_timer` | `timer_id`, `participant?` — running only; no points |
+
+Timed chores: points = minutes × `timer_points_per_minute`, +1 initiative on stop. Feed `kind: "timed_chore"`, `chore_name` = timer name, `data: { timer_id, minutes, points, initiative }`. Notification tag `chore_nag_timer_<id>`, action `CHORE_NAG_TIMER_STOP::<id>::<pid>`, URI `/chore-nag?timer=<id>` opens the end screen.
 
 Errors surface as HA `ServiceValidationError` with a human-readable message.
 

@@ -22,6 +22,7 @@ from .const import (
     CONF_AVAILABILITY_OPTIONS,
     CONF_MIN_GAP,
     CONF_NAG_CHANCE,
+    CONF_TIMER_POINTS,
     CONF_NOTIFY_SERVICE,
     CONF_PARTICIPANTS,
     CONF_PERSON,
@@ -41,6 +42,7 @@ from .core import (
     House,
     Participant,
     Settings,
+    TimerError,
     UnknownChore,
     UnknownParticipant,
     month_key,
@@ -50,7 +52,17 @@ from .core import (
 )
 from .debug import attach_debug
 from .photos import async_cleanup_photos
-from .notify_bridge import EVENT_NOTIFICATION_ACTION, announce_payload, clear_payload, nag_payload, parse_action
+from .notify_bridge import (
+    EVENT_NOTIFICATION_ACTION,
+    EVENT_NOTIFICATION_CLEARED,
+    announce_payload,
+    clear_payload,
+    nag_payload,
+    parse_action,
+    parse_cleared_timer,
+    timer_clear_payload,
+    timer_payload,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -73,6 +85,7 @@ def settings_from_options(options: dict[str, Any]) -> Settings:
         skip_penalty=float(o[CONF_SKIP_PENALTY]),
         snooze_penalty=float(o[CONF_SNOOZE_PENALTY]),
         snooze_duration=timedelta(minutes=o[CONF_SNOOZE_MINUTES]),
+        timer_points_per_minute=float(o[CONF_TIMER_POINTS]),
     )
 
 
@@ -148,6 +161,7 @@ class ChoreNagCoordinator:
         if pids := self.participant_ids():
             self._unsubs.append(async_track_state_change_event(self.hass, pids, self._on_person_changed))
         self._unsubs.append(self.hass.bus.async_listen(EVENT_NOTIFICATION_ACTION, self._on_notification_action))
+        self._unsubs.append(self.hass.bus.async_listen(EVENT_NOTIFICATION_CLEARED, self._on_notification_cleared))
         await self.async_run(noop)
         await self._async_cleanup_photos()
 
@@ -178,7 +192,12 @@ class ChoreNagCoordinator:
             now = dt_util.utcnow()
             month = self.house.state.scores.month
             result = op(self.house, now)
-            effects = result if isinstance(result, Effects) else Effects()
+            if isinstance(result, Effects):
+                effects = result
+            elif isinstance(result, tuple) and len(result) == 2 and isinstance(result[1], Effects):
+                effects = result[1]  # (value, effects), e.g. start_timer
+            else:
+                effects = Effects()
             effects.merge(self.house.tick(now, self.present()))
             await self._async_execute(effects)
             if self.house.state.scores.month != month:
@@ -200,6 +219,17 @@ class ChoreNagCoordinator:
             chore = chores.get(nag.chore_id)
             if p is not None and chore is not None:
                 await self._async_notify(p.notify_service, nag_payload(chore.id, chore.name, p.id))
+        timers = self.house.state.timers
+        for notice in effects.timer_clear:
+            if (p := participants.get(notice.participant_id)) is not None:
+                await self._async_notify(p.notify_service, timer_clear_payload(notice.timer_id))
+        for notice in effects.timer_notify:
+            p = participants.get(notice.participant_id)
+            timer = timers.get(notice.timer_id)
+            if p is not None and timer is not None and timer.running:
+                await self._async_notify(
+                    p.notify_service, timer_payload(timer.id, timer.name, timer.started_at, p.id, notice.resend)
+                )
         for text in effects.announce:
             for p in participants.values():
                 await self._async_notify(p.notify_service, announce_payload(text))
@@ -228,12 +258,24 @@ class ChoreNagCoordinator:
             try:
                 if kind == "done":
                     return house.complete(pid, chore_id, now)
+                if kind == "timer_stop":
+                    return house.stop_timer(pid, chore_id, now)
                 return house.snooze(pid, now)
-            except (UnknownChore, UnknownParticipant) as err:
+            except (UnknownChore, UnknownParticipant, TimerError) as err:
                 _LOGGER.debug("Ignoring stale chore-nag action %s: %s", event.data.get("action"), err)
                 return None
 
         self.entry.async_create_background_task(self.hass, self.async_run(op), "chore_nag_action")
+
+    @callback
+    def _on_notification_cleared(self, event: Event) -> None:
+        """Android reports dismissed notifications: a running timer's comes straight back."""
+        timer_id = parse_cleared_timer(event.data.get("tag"))
+        if timer_id is None or timer_id not in self.house.state.timers:
+            return
+        self.entry.async_create_background_task(
+            self.hass, self.async_run(lambda house, now: house.resend_timer(timer_id, now)), "chore_nag_timer_cleared"
+        )
 
     @callback
     def _reschedule(self, now: datetime) -> None:

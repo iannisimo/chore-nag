@@ -87,6 +87,23 @@ export function snooze(hass: HomeAssistant): Promise<void> {
   return call(hass, "snooze", {});
 }
 
+export function startTimer(hass: HomeAssistant, name: string): Promise<void> {
+  return call(hass, "start_timer", { name });
+}
+
+/** `endedAt` omitted = now. */
+export function stopTimer(hass: HomeAssistant, timerId: string, endedAt?: Date): Promise<void> {
+  return call(hass, "stop_timer", endedAt ? { timer_id: timerId, ended_at: endedAt.toISOString() } : { timer_id: timerId });
+}
+
+export function setTimerEnd(hass: HomeAssistant, timerId: string, endedAt: Date): Promise<void> {
+  return call(hass, "set_timer_end", { timer_id: timerId, ended_at: endedAt.toISOString() });
+}
+
+export function cancelTimer(hass: HomeAssistant, timerId: string): Promise<void> {
+  return call(hass, "cancel_timer", { timer_id: timerId });
+}
+
 export async function uploadPhoto(hass: HomeAssistant, file: File): Promise<string> {
   const body = new FormData();
   body.append("file", file);

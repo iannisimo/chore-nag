@@ -2,6 +2,11 @@
 
 from .house import ChoreSpec, House
 from .models import (
+    EVENT_TIMER_STOPPED,
+    TIMER_RESEND,
+    Timer,
+    TimerError,
+    TimerNotice,
     DEFAULT_LEEWAY,
     EVENT_CHORE_COMPLETED,
     EVENT_CHORE_DUE,
@@ -48,6 +53,11 @@ from .schedule import (
 from .serialize import new_state, state_from_dict, state_to_dict
 
 __all__ = [
+    "EVENT_TIMER_STOPPED",
+    "TIMER_RESEND",
+    "Timer",
+    "TimerError",
+    "TimerNotice",
     "DEFAULT_LEEWAY",
     "EVENT_CHORE_COMPLETED",
     "EVENT_CHORE_DUE",

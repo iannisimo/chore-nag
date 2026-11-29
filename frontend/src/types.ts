@@ -20,12 +20,18 @@ export type Chore = {
   leeway_hours: number; // how long after due it's still fine; sets the nag rate
 };
 
+/** Ad-hoc timed chore; stopped ones stay (end time editable) until the month rolls over. */
+export type Timer = {
+  id: string; participant: string; name: string;
+  started_at: string; ended_at: string | null; points: number;
+};
+
 export type Scores = { month: string; points: Record<string, number>; initiative: Record<string, number> };
 export type HallOfFameEntry = { month: string; title: "hardest_worker" | "most_independent"; winners: string[]; score: number };
 
 export type FeedEntry = {
   at: string;
-  kind: "chore_created" | "chore_updated" | "chore_deleted" | "chore_completed" | "chore_impossible" | "title_awarded" | "skip";
+  kind: "chore_created" | "chore_updated" | "chore_deleted" | "chore_completed" | "chore_impossible" | "title_awarded" | "skip" | "timed_chore";
   actor: string | null; chore_id: string | null; chore_name: string | null;
   data: Record<string, unknown>; // chore_completed.data.photo_id may be set
 };
@@ -38,10 +44,12 @@ export type State = {
   chores: Chore[];
   scores: Scores;
   hall_of_fame: HallOfFameEntry[];
+  timers: Timer[];
   settings: {
     skips_in_feed: boolean;
     photo_bonus: number;
     nag_chance: number; // chance of at least one nag within a chore's leeway (0..1)
+    timer_points_per_minute: number;
     return_options: ReturnAfter[];
     debug?: boolean;
   };

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 import voluptuous as vol
@@ -11,6 +11,7 @@ import voluptuous as vol
 from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
+from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, PHOTO_ID_RE
 from .coordinator import ChoreNagCoordinator
@@ -43,7 +44,11 @@ ATTR_NAG_WINDOW = "nag_window"
 ATTR_LEEWAY_HOURS = "leeway_hours"
 SCHEDULE_FIELDS = (ATTR_SCHEDULE_TYPE, ATTR_INTERVAL_DAYS, ATTR_DELAY_HOURS, ATTR_PARENT_ID)
 
-SERVICES = ("create_chore", "update_chore", "delete_chore", "complete", "mark_impossible", "snooze", "make_due")
+SERVICES = (
+    "create_chore", "update_chore", "delete_chore", "complete", "mark_impossible", "snooze", "make_due",
+    "start_timer", "stop_timer", "set_timer_end", "cancel_timer",
+)
+_WITH_RESPONSE = ("create_chore", "start_timer")
 
 _POSITIVE = vol.All(vol.Coerce(float), vol.Range(min=0, min_included=False))
 _PARTICIPANT = vol.All(cv.string, vol.Match(r"^person\."))
@@ -110,6 +115,36 @@ IMPOSSIBLE_SCHEMA = vol.Schema(
 SNOOZE_SCHEMA = vol.Schema({vol.Optional(ATTR_PARTICIPANT): _PARTICIPANT})
 
 MAKE_DUE_SCHEMA = vol.Schema({vol.Required(ATTR_CHORE_ID): cv.string})
+
+ATTR_TIMER_ID = "timer_id"
+ATTR_ENDED_AT = "ended_at"
+
+
+def _aware(value: datetime) -> datetime:
+    """Naive times are local (HA time zone); everything is stored in UTC."""
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=dt_util.get_default_time_zone())
+    return dt_util.as_utc(value)
+
+
+_DATETIME = vol.All(cv.datetime, _aware)
+
+START_TIMER_SCHEMA = vol.Schema({vol.Required("name"): cv.string, vol.Optional(ATTR_PARTICIPANT): _PARTICIPANT})
+STOP_TIMER_SCHEMA = vol.Schema(
+    {
+        vol.Required(ATTR_TIMER_ID): cv.string,
+        vol.Optional(ATTR_ENDED_AT): _DATETIME,
+        vol.Optional(ATTR_PARTICIPANT): _PARTICIPANT,
+    }
+)
+SET_TIMER_END_SCHEMA = vol.Schema(
+    {
+        vol.Required(ATTR_TIMER_ID): cv.string,
+        vol.Required(ATTR_ENDED_AT): _DATETIME,
+        vol.Optional(ATTR_PARTICIPANT): _PARTICIPANT,
+    }
+)
+CANCEL_TIMER_SCHEMA = vol.Schema({vol.Required(ATTR_TIMER_ID): cv.string, vol.Optional(ATTR_PARTICIPANT): _PARTICIPANT})
 
 
 # --- helpers --------------------------------------------------------------------------
@@ -267,6 +302,35 @@ async def _make_due(call: ServiceCall) -> None:
     await _run(coordinator, lambda h, now: h.make_due(chore_id, now))
 
 
+async def _start_timer(call: ServiceCall) -> ServiceResponse:
+    coordinator = _coordinator(call.hass)
+    actor = _actor(coordinator, call)
+    name = call.data["name"]
+    timer, _ = await _run(coordinator, lambda h, now: h.start_timer(actor, name, now))
+    return {"timer_id": timer.id}
+
+
+async def _stop_timer(call: ServiceCall) -> None:
+    coordinator = _coordinator(call.hass)
+    actor = _actor(coordinator, call)
+    timer_id, ended_at = call.data[ATTR_TIMER_ID], call.data.get(ATTR_ENDED_AT)
+    await _run(coordinator, lambda h, now: h.stop_timer(actor, timer_id, now, ended_at))
+
+
+async def _set_timer_end(call: ServiceCall) -> None:
+    coordinator = _coordinator(call.hass)
+    actor = _actor(coordinator, call)
+    timer_id, ended_at = call.data[ATTR_TIMER_ID], call.data[ATTR_ENDED_AT]
+    await _run(coordinator, lambda h, now: h.set_timer_end(actor, timer_id, ended_at, now))
+
+
+async def _cancel_timer(call: ServiceCall) -> None:
+    coordinator = _coordinator(call.hass)
+    actor = _actor(coordinator, call)
+    timer_id = call.data[ATTR_TIMER_ID]
+    await _run(coordinator, lambda h, now: h.cancel_timer(actor, timer_id, now))
+
+
 _HANDLERS: dict[str, tuple[Callable[[ServiceCall], Awaitable[Any]], vol.Schema]] = {
     "create_chore": (_create_chore, CREATE_SCHEMA),
     "update_chore": (_update_chore, UPDATE_SCHEMA),
@@ -275,6 +339,10 @@ _HANDLERS: dict[str, tuple[Callable[[ServiceCall], Awaitable[Any]], vol.Schema]]
     "mark_impossible": (_mark_impossible, IMPOSSIBLE_SCHEMA),
     "snooze": (_snooze, SNOOZE_SCHEMA),
     "make_due": (_make_due, MAKE_DUE_SCHEMA),
+    "start_timer": (_start_timer, START_TIMER_SCHEMA),
+    "stop_timer": (_stop_timer, STOP_TIMER_SCHEMA),
+    "set_timer_end": (_set_timer_end, SET_TIMER_END_SCHEMA),
+    "cancel_timer": (_cancel_timer, CANCEL_TIMER_SCHEMA),
 }
 
 
@@ -282,7 +350,7 @@ def async_register_services(hass: HomeAssistant) -> None:
     for name, (handler, schema) in _HANDLERS.items():
         if hass.services.has_service(DOMAIN, name):
             continue
-        supports = SupportsResponse.OPTIONAL if name == "create_chore" else SupportsResponse.NONE
+        supports = SupportsResponse.OPTIONAL if name in _WITH_RESPONSE else SupportsResponse.NONE
         hass.services.async_register(DOMAIN, name, handler, schema=schema, supports_response=supports)
 
 

@@ -180,6 +180,58 @@ make_due:
       selector:
         text:
 
+start_timer:
+  fields:
+    name:
+      required: true
+      example: Clean garage
+      selector:
+        text:
+    participant:
+      selector:
+        entity:
+          domain: person
+
+stop_timer:
+  fields:
+    timer_id:
+      required: true
+      selector:
+        text:
+    ended_at:
+      selector:
+        datetime:
+    participant:
+      selector:
+        entity:
+          domain: person
+
+set_timer_end:
+  fields:
+    timer_id:
+      required: true
+      selector:
+        text:
+    ended_at:
+      required: true
+      selector:
+        datetime:
+    participant:
+      selector:
+        entity:
+          domain: person
+
+cancel_timer:
+  fields:
+    timer_id:
+      required: true
+      selector:
+        text:
+    participant:
+      selector:
+        entity:
+          domain: person
+
 # --- debug mode (temporary) ---
 debug_nag_now:
   fields:

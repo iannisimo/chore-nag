@@ -9,6 +9,11 @@ from typing import Any
 from uuid import uuid4
 
 from .models import (
+    EVENT_TIMER_STOPPED,
+    TIMER_RESEND,
+    Timer,
+    TimerError,
+    TimerNotice,
     EVENT_CHORE_COMPLETED,
     EVENT_CHORE_DUE,
     EVENT_NAG_SENT,
@@ -422,6 +427,7 @@ class House:
         effects = self.rollover_if_needed(now)
         s = self.settings
         participants = self.state.participants
+        self._tick_timers(now, effects)
 
         # 1. Become due.
         for chore in self.state.chores.values():
@@ -513,6 +519,9 @@ class House:
                 times.append(c.nag.next_nag_at)
             elif c.status == "impossible" and c.impossible is not None and c.impossible.resume_at is not None:
                 times.append(c.impossible.resume_at)
+        for t in self.state.timers.values():
+            if t.running and t.next_notify_at is not None:
+                times.append(t.next_notify_at)
         for p in self.state.participants.values():
             if p.snoozed_until is not None and p.snoozed_until > now:
                 times.append(p.snoozed_until)
@@ -520,6 +529,116 @@ class House:
             if end is not None:
                 times.append(end)
         return min(times)
+
+    # --- timed chores -----------------------------------------------------------
+
+    def _timer(self, actor: str, timer_id: str) -> Timer:
+        self._require_participant(actor)
+        timer = self.state.timers.get(timer_id)
+        if timer is None:
+            raise TimerError(f"unknown timer {timer_id}")
+        if timer.participant != actor:
+            raise TimerError("only the person who started a timer can change it")
+        return timer
+
+    def _timer_points(self, timer: Timer) -> float:
+        assert timer.ended_at is not None
+        minutes = (timer.ended_at - timer.started_at) / timedelta(minutes=1)
+        return round(minutes * self.settings.timer_points_per_minute, 2)
+
+    @staticmethod
+    def _check_end(timer: Timer, ended_at: datetime, now: datetime) -> None:
+        if ended_at < timer.started_at:
+            raise TimerError("the end time can't be before the start")
+        if ended_at > now:
+            raise TimerError("the end time can't be in the future")
+
+    def _timer_feed_entry(self, timer_id: str) -> FeedEntry | None:
+        for e in reversed(self.state.feed):
+            if e.kind == "timed_chore" and e.data.get("timer_id") == timer_id:
+                return e
+        return None
+
+    def start_timer(self, actor: str, name: str, now: datetime) -> tuple[Timer, Effects]:
+        self._require_participant(actor)
+        name = self._validate_name(name)
+        if any(t.running and t.participant == actor for t in self.state.timers.values()):
+            raise TimerError("you already have a timed chore running")
+        timer_id = uuid4().hex[:12]
+        timer = Timer(
+            id=timer_id, participant=actor, name=name, started_at=now,
+            next_notify_at=now + TIMER_RESEND, last_notified_at=now,
+        )
+        self.state.timers[timer_id] = timer
+        return timer, Effects(timer_notify=[TimerNotice(timer_id, actor)])
+
+    def stop_timer(self, actor: str, timer_id: str, now: datetime, ended_at: datetime | None = None) -> Effects:
+        timer = self._timer(actor, timer_id)
+        if not timer.running:
+            raise TimerError("this timer is already stopped")
+        end = now if ended_at is None else ended_at
+        self._check_end(timer, end, now)
+        timer.ended_at = end
+        timer.next_notify_at = None
+        timer.points = self._timer_points(timer)
+        initiative = self.settings.initiative_reward
+        scores = self.state.scores
+        scores.points[actor] = round(scores.points.get(actor, 0) + timer.points, 2)
+        scores.initiative[actor] = round(scores.initiative.get(actor, 0) + initiative, 2)
+        minutes = round((end - timer.started_at) / timedelta(minutes=1), 1)
+        self.state.feed.append(
+            FeedEntry(
+                at=now, kind="timed_chore", actor=actor, chore_id=None, chore_name=timer.name,
+                data={"timer_id": timer.id, "minutes": minutes, "points": timer.points, "initiative": initiative},
+            )
+        )
+        return Effects(
+            timer_clear=[TimerNotice(timer.id, actor)],
+            events=[(EVENT_TIMER_STOPPED, {"participant": actor, "name": timer.name, "minutes": minutes, "points": timer.points})],
+        )
+
+    def set_timer_end(self, actor: str, timer_id: str, ended_at: datetime, now: datetime) -> Effects:
+        """Correct a stopped timer's end time; points follow. Only within the month it was credited."""
+        timer = self._timer(actor, timer_id)
+        if timer.running:
+            raise TimerError("stop the timer first")
+        self._check_end(timer, ended_at, now)
+        old = timer.points
+        timer.ended_at = ended_at
+        timer.points = self._timer_points(timer)
+        scores = self.state.scores
+        scores.points[actor] = round(scores.points.get(actor, 0) - old + timer.points, 2)
+        entry = self._timer_feed_entry(timer.id)
+        if entry is not None:
+            entry.data = {
+                **entry.data,
+                "minutes": round((ended_at - timer.started_at) / timedelta(minutes=1), 1),
+                "points": timer.points,
+            }
+        return Effects()
+
+    def cancel_timer(self, actor: str, timer_id: str, now: datetime) -> Effects:
+        timer = self._timer(actor, timer_id)
+        if not timer.running:
+            raise TimerError("this timer is already stopped")
+        del self.state.timers[timer_id]
+        return Effects(timer_clear=[TimerNotice(timer_id, actor)])
+
+    def resend_timer(self, timer_id: str, now: datetime) -> None:
+        """The notification was dismissed: show it again on the next tick (ignores echoes of our own sends)."""
+        timer = self.state.timers.get(timer_id)
+        if timer is None or not timer.running:
+            return
+        if timer.last_notified_at is not None and now - timer.last_notified_at < timedelta(seconds=10):
+            return
+        timer.next_notify_at = now
+
+    def _tick_timers(self, now: datetime, effects: Effects) -> None:
+        for timer in self.state.timers.values():
+            if timer.running and timer.next_notify_at is not None and timer.next_notify_at <= now:
+                effects.timer_notify.append(TimerNotice(timer.id, timer.participant, resend=True))
+                timer.last_notified_at = now
+                timer.next_notify_at = now + TIMER_RESEND
 
     # --- monthly rollover -------------------------------------------------------
 
@@ -550,6 +669,8 @@ class House:
             effects.announce.append(self._announcement(month, title, winners, best))
 
         self.state.scores = Scores(month=new_month, points={}, initiative={})
+        # Stopped timers were credited to the old month; their end time is final now.
+        self.state.timers = {k: t for k, t in self.state.timers.items() if t.running}
         cutoff = now - self.settings.retention
         self.state.feed = [e for e in self.state.feed if e.at >= cutoff]
         self.state.skips = [e for e in self.state.skips if e.at >= cutoff]

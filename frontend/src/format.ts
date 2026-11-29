@@ -85,6 +85,14 @@ export function joinNames(ids: string[], names: Record<string, string>): string 
   return ids.map((id) => nameOf(id, names)).join(" & ");
 }
 
+/** "42 min", "1 h 5 min". */
+export function minutesLabel(minutes: number): string {
+  const m = Math.round(minutes);
+  if (m < 60) return `${m} min`;
+  const h = Math.floor(m / 60);
+  return m % 60 ? `${h} h ${m % 60} min` : `${h} h`;
+}
+
 /** "12 h", "1 day", "2 weeks". */
 export function durationLabel(hours: number): string {
   const plural = (n: number, unit: string) => `${formatPoints(n)} ${unit}${n === 1 ? "" : "s"}`;
@@ -147,6 +155,11 @@ export function feedLine(e: FeedEntry, names: Record<string, string>): string {
       return `${who} deleted ${what}`;
     case "skip":
       return `${who} skipped ${what}`;
+    case "timed_chore": {
+      const mins = typeof d.minutes === "number" ? ` for ${minutesLabel(d.minutes)}` : "";
+      const pts = typeof d.points === "number" ? ` (+${formatPoints(d.points)} pts)` : "";
+      return `${who} did ${what}${mins}${pts}`;
+    }
     case "title_awarded": {
       const winners = Array.isArray(d.winners) ? (d.winners as string[]) : [];
       const title = TITLE_LABELS[String(d.title)] ?? String(d.title);

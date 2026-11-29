@@ -7,7 +7,7 @@ import "../src/components/skips-view";
 import "../src/panel";
 import { ChoreNagStore } from "../src/store";
 import type { State } from "../src/types";
-import { byText, click, deepQuery, deepQueryAll, deepText, settle } from "./dom";
+import { byText, click, deepQuery, deepQueryAll, deepText, setInput, settle } from "./dom";
 import { type FakeHass, feedEntry, makeFakeHass, makeState } from "./fake-hass";
 
 async function mountView(tag: string, state: State = makeState(), setup?: (h: FakeHass) => void) {
@@ -22,14 +22,6 @@ async function mountView(tag: string, state: State = makeState(), setup?: (h: Fa
   document.body.appendChild(el);
   await settle(el);
   return { el, hass, store };
-}
-
-function setInput(el: Element, selector: string, value: string) {
-  const input = deepQuery<HTMLInputElement | HTMLSelectElement>(el, selector);
-  if (!input) throw new Error(`no input ${selector}`);
-  input.value = value;
-  input.dispatchEvent(new Event("input", { bubbles: true }));
-  input.dispatchEvent(new Event("change", { bubbles: true }));
 }
 
 function check(el: Element, selector: string, checked = true) {

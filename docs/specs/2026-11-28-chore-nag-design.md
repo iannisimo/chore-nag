@@ -92,6 +92,14 @@ Chore states: `not_due` → `due` → (`completed` | `impossible`) → back to `
 - Logged in the feed as "X marked Z as impossible" (+ reason).
 - The person marking it **must choose when it comes back**; "never" is not an option. Choices are the same everywhere: **1 day, 3 days, 1 week**, plus **"after next *<parent>*"** for triggered chores.
 
+### 6.6b Timed chores (ad hoc)
+- From the panel or card, a housemate **starts a timed chore** with a **required name** (free text; past names suggested). One running timer per housemate.
+- While it runs, the starter's phone shows a persistent notification with **Stop**. It is **re-sent every 3 minutes** (silently: Android `alert_once`, iOS `passive`; same tag, so it replaces rather than stacks) and **immediately when dismissed** on Android.
+- **Stop** (notification or panel) ends it **now**; the panel's end screen lets you set an earlier end time. There is **no automatic end**: a forgotten timer runs until stopped.
+- On stop: **points = minutes × points-per-minute** (house setting, default 0.5), and **+1 initiative** (the unprompted-chore reward), with no minimum duration.
+- The **end time stays editable after stopping** (by the person who did it) until the month rolls over; points are recomputed. Not before the start, not in the future. A running timer can also be **cancelled** (no points, no feed entry).
+- Feed: "Ann did *Clean garage* for 42 min (+21 pts)".
+
 ### 6.7 Scoring (monthly, per participant)
 Two independent scores, both reset at the start of each calendar month (HA timezone):
 
